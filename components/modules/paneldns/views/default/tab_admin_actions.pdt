@@ -14,7 +14,8 @@
  *   $admin_url       (string) — link to sub-client in PanelDNS admin panel (may be null)
  *   $link_error      (string) — link-existing failure message (may be null)
  *   $link_success    (string) — set (sub-client email, may be '') right after a successful link; else null
- *   $zones           (array)  — up to 20 zones [{name, status}]
+ *   $zones           (array)  — the first page of zones, up to 50 [{name, status}]
+ *   $zones_total     (int)    — meta.total of the zone listing, or null
  *   $flash_messages  (array)  — [{type:'success'|'error', msg:'...'}]
  *   $drift_not_found (string) — date drift sync last got a 404 for the sub-client, or ''
  */
@@ -165,11 +166,18 @@
     </table>
     <?php } // end $data check ?>
 
-    <!-- Zones (first 20) -->
-    <?php if (!empty($zones)) { ?>
+    <!-- Zones: the first page (PanelDNS pages zones at a fixed 50) -->
+    <?php if (!empty($zones)) {
+        $zShown = count($zones);
+        $zTotal = isset($zones_total) && $zones_total !== null ? (int) $zones_total : $zShown;
+    ?>
     <div style="margin-bottom:20px;">
         <h4 style="font-size:13px; font-weight:600; color:#374151; margin:0 0 10px; text-transform:uppercase; letter-spacing:.04em;">
-            Zones (first <?php echo count($zones); ?>)
+            <?php if ($zTotal > $zShown) { ?>
+            Zones (first <?php echo (int) $zShown; ?> of <?php echo number_format($zTotal); ?>)
+            <?php } else { ?>
+            Zones (<?php echo (int) $zShown; ?>)
+            <?php } ?>
         </h4>
         <table class="table" style="font-size:13px; max-width:640px;">
             <thead>

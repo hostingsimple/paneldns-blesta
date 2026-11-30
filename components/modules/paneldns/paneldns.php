@@ -1314,7 +1314,7 @@ class Paneldns extends Module
     /**
      * Renders the admin service detail tab.
      *
-     * Shows sub-client summary, a list of up to 20 zones, and action buttons:
+     * Shows sub-client summary, the first page of zones (50), and action buttons:
      * - Resync: reload the summary data.
      * - Resend Welcome Email: mint a fresh SSO token and resend.
      * - Link existing sub-client (unlinked services only): see linkExistingSubClient().
@@ -1395,12 +1395,16 @@ class Paneldns extends Module
             $error = Language::_('paneldns.admin_actions.error', true);
         }
 
-        // Zone list — up to 20 zones.
-        $zones = [];
+        // ADMIN-PAGE-01: the first page of zones. /api/v1/zones pages at a fixed 50 and
+        // ignores per_page; the module sent per_page=20 and the tab said "first 20". The
+        // total comes from meta.total, so the tab can say how many it is not showing.
+        $zones      = [];
+        $zonesTotal = null;
         try {
-            $zonesResp = $api->get("/api/v1/zones?sub_client_id={$id}&per_page=20");
-            if ($zonesResp['ok']) {
-                $zones = $zonesResp['data'] ?? [];
+            $zonesResp = $api->get('/api/v1/zones', ['sub_client_id' => $id]);
+            if ($zonesResp['ok'] && is_array($zonesResp['data'] ?? null)) {
+                $zones      = array_values(array_filter($zonesResp['data'], 'is_array'));
+                $zonesTotal = isset($zonesResp['meta']['total']) ? (int) $zonesResp['meta']['total'] : null;
             }
         } catch (Throwable $e) {
             // Non-fatal — zones list is informational.
@@ -1423,6 +1427,7 @@ class Paneldns extends Module
         $this->view->set('link_success', $linkSuccess);
         $this->view->set('admin_url', $adminUrl);
         $this->view->set('zones', $zones);
+        $this->view->set('zones_total', $zonesTotal);
         // DRIFT-404-01: the date drift sync last could not find the sub-client, or ''.
         $this->view->set('drift_not_found', (string) $this->getServiceField($service, self::NOT_FOUND_FIELD));
         return $this->view->fetch();

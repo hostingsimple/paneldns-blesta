@@ -42,7 +42,7 @@ the client area — giving clients the same experience as the WHMCS and HostBill
 | **CSRF protection** | Per-service token, rotated on every successful mutation |
 | **Rate limiting** | 60 req/min per sub-client via session sliding window |
 | **Ownership checks** | Every zone/record action verifies `sub_client_id` matches — no ID guessing |
-| Admin zone list | Admin tab shows the first page of zones (50) with status badges |
+| Admin zone list | Admin tab shows the first page of zones (50) with status badges, and the total when there are more |
 | Admin re-sync | Admin button to refresh sub-client details |
 | Admin resend welcome | Resend the SSO welcome email from admin tab |
 
