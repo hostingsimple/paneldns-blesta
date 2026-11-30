@@ -1739,6 +1739,15 @@ class Paneldns extends Module
      * when 404s are most of a server's answers (MASS_NOT_FOUND_MIN), or the server answers
      * 401/403, that server's services are left alone for the run and one log line names it.
      * A 429 stops the run; the next one carries on.
+     *
+     * DRIFT-TRUTH-01 (3.2.3), as the WHMCS modules: Blesta is the source of truth for a
+     * service's status. Drift sync only tightens (decideDrift()): a service Blesta has
+     * active whose sub-client is suspended in PanelDNS is suspended in Blesta; a service
+     * Blesta has suspended whose sub-client is active in PanelDNS is suspended again in
+     * PanelDNS (Blesta untouched); anything else that differs (pending, in review, …) is
+     * logged as "drift reported, not applied". Up to 3.2.2 the second case set the Blesta
+     * service active, so a suspension for non-payment or abuse was lifted the night after
+     * anyone re-activated the sub-client in PanelDNS.
      */
     public function paneldnsDriftSync(array $run_settings): void
     {
@@ -1748,6 +1757,7 @@ class Paneldns extends Module
         $driftFixed = 0;
         $errors     = 0;
         $flagged    = 0;
+        $reported   = 0;
         $limit      = 100;
         $notes      = [];
 
@@ -1770,6 +1780,12 @@ class Paneldns extends Module
 
                 foreach ($services as $svc) {
                     if ($processed >= $limit) break;
+
+                    // As the WHMCS modules skip Terminated/Cancelled: a canceled service is
+                    // done (or waiting out its grace period, sub-client suspended upstream).
+                    if ((string) ($svc->status ?? '') === 'canceled') {
+                        continue;
+                    }
 
                     $subClientId = $this->getServiceField($svc, 'sub_client_id');
                     if (!$subClientId || !is_numeric($subClientId)) {
@@ -1802,15 +1818,34 @@ class Paneldns extends Module
                             }
                         } elseif ($resp['ok']) {
                             $answered++;
-                            $upstreamStatus = $resp['data']['status'] ?? 'unknown';
-                            $blestaStatus   = $svc->status ?? '';
+                            $upstreamStatus = (string) ($resp['data']['status'] ?? 'unknown');
+                            $blestaStatus   = (string) ($svc->status ?? '');
 
-                            if ($upstreamStatus === 'suspended' && $blestaStatus === 'active') {
-                                $this->updateServiceStatus($svc->id, 'suspended');
+                            // DRIFT-TRUTH-01: Blesta is the source of truth; only tighten.
+                            $action = self::decideDrift($blestaStatus, $upstreamStatus);
+                            if ($action === 'upstream:suspend') {
+                                // Blesta suspended the service; the sub-client must not stay usable.
+                                $patch = $api->patchSubClient((int) $subClientId, ['status' => 'suspended']);
+                                if ($patch['ok'] ?? false) {
+                                    $driftFixed++;
+                                    $notes[] = "service #" . (int) $svc->id . ": sub-client {$subClientId} was active in PanelDNS"
+                                        . ' while Blesta has the service suspended; suspended it again in PanelDNS.';
+                                } elseif ((int) ($patch['status'] ?? 0) === 429) {
+                                    $stopped = 'rate_limited';
+                                    $processed++;
+                                    break;
+                                } else {
+                                    $errors++;
+                                }
+                            } elseif ($action !== null && str_starts_with($action, 'blesta:')) {
+                                $this->updateServiceStatus($svc->id, substr($action, 7));
                                 $driftFixed++;
-                            } elseif ($upstreamStatus === 'active' && $blestaStatus === 'suspended') {
-                                $this->updateServiceStatus($svc->id, 'active');
-                                $driftFixed++;
+                            } elseif ($action !== null) {
+                                $notes[] = 'drift reported, not applied: service #' . (int) $svc->id . ' is "'
+                                    . preg_replace('/[^a-z_]/', '', $blestaStatus) . '" in Blesta, sub-client ' . $subClientId
+                                    . ' is "' . preg_replace('/[^a-z_]/', '', $upstreamStatus) . '" in PanelDNS.'
+                                    . ' Blesta is the source of truth; change whichever is wrong.';
+                                $reported++;
                             }
 
                             // Found again (e.g. the ID was corrected): clear an old flag.
@@ -1862,7 +1897,7 @@ class Paneldns extends Module
 
         $this->log(
             'paneldns_drift_sync',
-            serialize(['processed' => $processed, 'drift_fixed' => $driftFixed, 'flagged' => $flagged,
+            serialize(['processed' => $processed, 'drift_fixed' => $driftFixed, 'flagged' => $flagged, 'reported' => $reported,
                        'errors' => $errors, 'notes' => $notes]),
             'output',
             true
@@ -1873,6 +1908,35 @@ class Paneldns extends Module
      * DRIFT-404-01: are these 404s a token/org mistake rather than deleted sub-clients?
      * Same rule as the WHMCS modules' DriftSync::looksLikeWrongOrg().
      */
+    /** DRIFT-TRUTH-01: the Blesta statuses drift sync may write, least to most restrictive. */
+    public const STATUS_RANK = ['active' => 0, 'suspended' => 1];
+
+    /**
+     * DRIFT-TRUTH-01: what to do for a Blesta status and an upstream sub-client status. The
+     * same decisions as the WHMCS modules' DriftSync::decide():
+     *
+     *   'upstream:suspend'   Blesta suspended, PanelDNS active: suspend the sub-client again
+     *   'blesta:suspended'   the upstream status is stricter than Blesta's: write it
+     *   'report:<status>'    it differs but is not stricter: log, never apply
+     *   null                 in step, or an unknown upstream status
+     *
+     * A sub-client is `active` or `suspended` (SubClientController); a deleted one is a 404,
+     * handled by DRIFT-404-01. Never returns an action that leaves a service less
+     * restricted than Blesta has it.
+     */
+    public static function decideDrift(string $blestaStatus, string $remoteStatus): ?string
+    {
+        if (!in_array($remoteStatus, ['active', 'suspended'], true) || $blestaStatus === $remoteStatus) {
+            return null;
+        }
+        if ($blestaStatus === 'suspended' && $remoteStatus === 'active') {
+            return 'upstream:suspend';
+        }
+        $stricter = isset(self::STATUS_RANK[$blestaStatus])
+            && self::STATUS_RANK[$remoteStatus] > self::STATUS_RANK[$blestaStatus];
+        return ($stricter ? 'blesta:' : 'report:') . $remoteStatus;
+    }
+
     public static function looksLikeWrongOrg(int $notFound, int $answered, bool $stoppedEarly): bool
     {
         if ($stoppedEarly) return true;
