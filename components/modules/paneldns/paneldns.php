@@ -2629,6 +2629,22 @@ class Paneldns extends Module
     }
 
     /**
+     * JS-ESC-01 (3.2.3): a value as a JavaScript string literal, quotes included, for the
+     * views' confirm() handlers. The JSON_HEX_* flags turn < > ' " & into unicode escapes,
+     * so the literal can close neither a string, an attribute nor a <script>. Inside an
+     * HTML attribute, HTML-escape the result too: the browser decodes the attribute before
+     * JavaScript sees it. The views used addslashes(htmlspecialchars(…)), HTML escaping
+     * inside a JS string (the browser turns &#039; back into a bare ' before the script
+     * runs), safe only while no quote reached it. Same helper as paneldns-hostbill 2.5.2.
+     */
+    public static function jsString(string $v): string
+    {
+        $json = json_encode($v, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP
+            | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        return $json === false ? '""' : $json;
+    }
+
+    /**
      * HTML-escape a string. Shorthand for use inside this file.
      */
     private function h(string $s): string
