@@ -833,8 +833,30 @@ class Paneldns extends Module
         // NS card
         $nameservers = $this->fetchNameservers($api, $subClientId);
 
+        // OVERVIEW-VARS-01 (3.2.3): the zone-health widget read $zone_health, which nothing
+        // set. It now lists up to 5 zones whose status is not `active`, from the first page
+        // of the sub-client's zones (ZoneApiResource `status`). Non-fatal.
+        $zoneHealth = [];
+        try {
+            $zr = $api->get('/api/v1/zones', ['sub_client_id' => $subClientId]);
+            if ($zr['ok'] && is_array($zr['data'] ?? null)) {
+                foreach ($zr['data'] as $z) {
+                    if (is_array($z) && (string) ($z['status'] ?? 'active') !== 'active') {
+                        $zoneHealth[] = ['name' => (string) ($z['name'] ?? ''), 'status' => (string) ($z['status'] ?? '')];
+                    }
+                }
+                $zoneHealth = array_slice($zoneHealth, 0, 5);
+            }
+        } catch (Throwable $e) {
+            // Non-fatal — the widget simply does not render.
+        }
+
         $this->view = $this->moduleView('tab_client_usage');
         $this->view->set('not_provisioned', false);
+        // OVERVIEW-VARS-01: the view shows "Manage DNS Zones" only when $sub_client_id is set;
+        // nothing set it, so every provisioned service said "Provisioning is pending".
+        $this->view->set('sub_client_id', $subClientId);
+        $this->view->set('zone_health', $zoneHealth);
         $this->view->set('data', $data);
         $this->view->set('sso_url', $ssoUrl);
         $this->view->set('sso_error', $ssoError);
@@ -863,8 +885,23 @@ class Paneldns extends Module
             $error = 'Unable to load zones. Please try again later.';
         }
 
+        // OVERVIEW-VARS-01: the header read $zones_used / $zone_limit, which nothing set.
+        // Used is the zones just listed; the limit is the summary's limits.zones (0 = the
+        // org plan's, shown as a plain count). Non-fatal.
+        $zoneLimit = 0;
+        try {
+            $sum = $this->getSubClientSummary($api, $subClientId);
+            if ($sum['ok']) {
+                $zoneLimit = (int) ($sum['data']['limits']['zones'] ?? 0);
+            }
+        } catch (Throwable $e) {
+            // Non-fatal — the header shows the count without a limit.
+        }
+
         $this->view = $this->moduleView('zones');
         $this->view->set('zones', $zones);
+        $this->view->set('zones_used', count($zones));
+        $this->view->set('zone_limit', $zoneLimit);
         $this->view->set('error', $error);
         $this->view->set('service_id', $serviceId);
         $this->view->set('flash_messages', $this->flashMessages($serviceId));
