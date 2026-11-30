@@ -3,8 +3,9 @@
  * PanelDnsApi — cURL wrapper for the PanelDNS Reseller API (/api/v1).
  *
  * Used by the Blesta provisioning module to drive sub-client lifecycle.
- * Authenticates with a reseller Bearer token (dnsm_* format) from the
- * reseller's Settings → API Tokens page.
+ * Authenticates with a reseller Bearer token (`<id>|pdns_…`, a Sanctum personal access
+ * token) from the reseller's Settings → API Tokens page. Scopes: sub_clients:read/write,
+ * zones:read/write, records:read/write.
  *
  * Security:
  *   - Bearer token never logged (redacted to [REDACTED] in all payloads)
@@ -145,6 +146,93 @@ class PanelDnsApi
             && ($resp['reason'] ?? null) === 'sso_refused_platform_admin';
     }
 
+    // ── Paging and nameservers ────────────────────────────────────────────────
+
+    /** PAGE-01: hard stop for getAllPages(), so a bad `meta` can never loop for ever. */
+    public const MAX_PAGES = 100;
+
+    /**
+     * PAGE-01: fetch every page of a list endpoint.
+     *
+     * `/api/v1/zones` and `/api/v1/sub-clients` page at a fixed 50 and ignore `per_page`;
+     * `/zones/{id}/records` honours `per_page` 1-500. Asking for 100 and reading one page
+     * therefore showed only the first 50 zones. This follows `meta.total` / `meta.per_page`
+     * and stops at MAX_PAGES, an empty page, or a response without `meta` (one page).
+     *
+     * @return array{ok: bool, data: list<array>, error: ?string, status: int, truncated: bool}
+     */
+    public function getAllPages(string $path, array $query = [], int $maxPages = self::MAX_PAGES): array
+    {
+        $items = [];
+        $maxPages = max(1, $maxPages);
+
+        for ($page = 1; $page <= $maxPages; $page++) {
+            $resp = $this->get($path, $query + ['page' => $page]);
+            if (!$resp['ok']) {
+                return ['ok' => false, 'data' => $items, 'error' => $resp['error'] ?? null,
+                        'status' => (int) ($resp['status'] ?? 0), 'truncated' => false];
+            }
+
+            // A list body is a JSON array; anything else (an object) is not a page of rows.
+            // (No array_is_list(): the module supports PHP 8.0.)
+            $data = $resp['data'];
+            $rows = is_array($data) && array_keys($data) === array_keys(array_values($data)) ? $data : [];
+            foreach ($rows as $row) {
+                if (is_array($row)) {
+                    $items[] = $row;
+                }
+            }
+
+            $meta    = is_array($resp['meta'] ?? null) ? $resp['meta'] : null;
+            $total   = (int) ($meta['total'] ?? 0);
+            $perPage = (int) ($meta['per_page'] ?? 0);
+            if ($meta === null || $rows === [] || $perPage <= 0 || $page * $perPage >= $total) {
+                return ['ok' => true, 'data' => $items, 'error' => null,
+                        'status' => (int) $resp['status'], 'truncated' => false];
+            }
+        }
+
+        // More pages than MAX_PAGES: return what was read and say so.
+        return ['ok' => true, 'data' => $items, 'error' => null, 'status' => 200, 'truncated' => true];
+    }
+
+    /**
+     * NS-EFFECTIVE-01: the nameservers a customer should delegate to, from a
+     * GET /api/v1/org/nameservers `data` body.
+     *
+     * PanelDNS 3.152.0+ sends `effective`: the org's verified white-label names, else its
+     * server group's, else the platform defaults. `nameservers` is the configured
+     * white-label set, verified or not, so showing it sent customers to names that may not
+     * answer. An older server has no `effective`, and then `nameservers` is all there is.
+     *
+     * @return list<string>
+     */
+    public static function nameserversFrom(?array $data): array
+    {
+        if (!is_array($data)) {
+            return [];
+        }
+        $list = array_key_exists('effective', $data) ? $data['effective'] : ($data['nameservers'] ?? []);
+        if (!is_array($list)) {
+            return [];
+        }
+        $out = [];
+        foreach ($list as $ns) {
+            $ns = trim((string) (is_scalar($ns) ? $ns : ''));
+            if ($ns !== '') {
+                $out[] = $ns;
+            }
+        }
+        return array_values(array_unique($out));
+    }
+
+    /** NS-EFFECTIVE-01: GET /api/v1/org/nameservers, reduced to the list to show. */
+    public function orgNameservers(): array
+    {
+        $resp = $this->get('/api/v1/org/nameservers');
+        return $resp['ok'] ? self::nameserversFrom(is_array($resp['data']) ? $resp['data'] : null) : [];
+    }
+
     // ── Generic HTTP verbs ────────────────────────────────────────────────────
 
     public function get(string $path, array $query = []): array
@@ -176,7 +264,7 @@ class PanelDnsApi
         $headers = [
             'Accept: application/json',
             'Authorization: Bearer ' . $this->apiToken,
-            'User-Agent: paneldns-blesta/3.2.1',
+            'User-Agent: paneldns-blesta/3.2.2',
         ];
 
         $opts = [
@@ -240,6 +328,10 @@ class PanelDnsApi
             // Machine-readable failure reason (e.g. owner_email_exists, sso_refused_platform_admin).
             'reason'   => $ok ? null : (isset($decoded['reason']) ? (string) $decoded['reason'] : null),
             'errors'   => $ok ? null : (isset($decoded['errors']) && is_array($decoded['errors']) ? $decoded['errors'] : null),
+            // DELETE-WARN-01: a 200 delete can carry a `warning` (the DNS server refused).
+            'warning'  => $ok && isset($decoded['warning']) && is_string($decoded['warning']) ? $decoded['warning'] : null,
+            // PAGE-01: list endpoints carry {page, per_page, total} here; getAllPages() reads it.
+            'meta'     => isset($decoded['meta']) && is_array($decoded['meta']) ? $decoded['meta'] : null,
             'raw_body' => $raw,
         ];
     }

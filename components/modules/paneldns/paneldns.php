@@ -9,7 +9,7 @@
  * When a Blesta client orders a product, a sub-client is created under the
  * reseller's PanelDNS organisation. The reseller's Blesta admin installs this
  * module and connects it with an API token from Settings → API Tokens in their
- * PanelDNS dashboard (scopes: sub_clients:read + sub_clients:write).
+ * PanelDNS dashboard (scopes: sub_clients:read/write, zones:read/write, records:read/write).
  *
  * Lifecycle mapping:
  *   addService()           → POST /api/v1/sub-clients
@@ -30,7 +30,7 @@
  * email or by any value from $vars — billing systems do not verify client emails, and
  * $vars on an order carries the customer's own form input.
  *
- * @version 3.2.1
+ * @version 3.2.2
  * @link    https://paneldns.com
  */
 
@@ -43,6 +43,9 @@ class Paneldns extends Module
         'A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'SRV', 'CAA',
         'PTR', 'TLSA', 'SSHFP', 'HTTPS', 'NAPTR',
     ];
+
+    /** IMPORT-API-01: PanelDNS's limit for POST /zones/{id}/import (`zone_file` max:51200). */
+    private const IMPORT_MAX_CHARS = 51200;
 
     public function __construct()
     {
@@ -505,15 +508,8 @@ class Paneldns extends Module
             $payload['password'] = $vars['sub_client_password'];
         }
 
-        // GDPR-01: fetch current legal/consent version and include in create payload.
-        try {
-            $legalResp = $api->get('/api/v1/legal-version');
-            if ($legalResp['ok'] && !empty($legalResp['data']['version'])) {
-                $payload['consent_version'] = $legalResp['data']['version'];
-            }
-        } catch (Throwable $e) {
-            // Non-fatal — proceed without consent_version if endpoint is unavailable.
-        }
+        // GDPR-01 / CONSENT-API-01: stamp consent at creation.
+        $payload += $this->consentFields($api);
 
         $resp = $api->createSubClient($payload);
 
@@ -532,12 +528,10 @@ class Paneldns extends Module
         }
 
         // NS-STORE-01: fetch org nameservers after creation and store in service notes.
+        // NS-EFFECTIVE-01: `effective` (3.152.0+), else `nameservers` on an older server.
         $storedNs = '';
         try {
-            $nsResp = $api->get('/api/v1/org/nameservers');
-            if ($nsResp['ok'] && !empty($nsResp['data']['nameservers'])) {
-                $storedNs = implode(',', (array) $nsResp['data']['nameservers']);
-            }
+            $storedNs = implode(',', $api->orgNameservers());
         } catch (Throwable $e) {
             // Non-fatal.
         }
@@ -553,6 +547,29 @@ class Paneldns extends Module
             ['key' => 'sub_client_email',      'value' => $email,                'encrypted' => 0],
             ['key' => 'grace_period_deadline', 'value' => '',                    'encrypted' => 0],
         ];
+    }
+
+    /**
+     * GDPR-01 / CONSENT-API-01: the create-payload fields that make PanelDNS record consent.
+     *
+     * PanelDNS records it only when the create carries both `terms_acknowledged` and
+     * `terms_version` (SubClientController::store). The module sent `consent_version`,
+     * which PanelDNS ignores, so no sub-client it created had consent recorded. The
+     * version is GET /api/v1/legal-version's top-level `version`; without one, nothing
+     * is sent and the sub-client is created without a consent record (non-fatal).
+     *
+     * @return array{terms_acknowledged?: true, terms_version?: string}
+     */
+    private function consentFields($api): array
+    {
+        try {
+            $legalResp = $api->get('/api/v1/legal-version');
+            $version   = $legalResp['ok'] ? trim((string) ($legalResp['data']['version'] ?? '')) : '';
+        } catch (Throwable $e) {
+            return [];
+        }
+
+        return $version === '' ? [] : ['terms_acknowledged' => true, 'terms_version' => $version];
     }
 
     public function suspendService($package, $service, $parent_package = null, $parent_service = null)
@@ -819,7 +836,7 @@ class Paneldns extends Module
         $this->view->set('error', $error);
         $this->view->set('nameservers', $nameservers);
         $this->view->set('service_id', $serviceId);
-        $this->view->set('flash', $this->getFlash($serviceId));
+        $this->view->set('flash_messages', $this->flashMessages($serviceId));
         $this->view->set('csrf', $this->csrfToken($serviceId));
         return $this->view->fetch();
     }
@@ -830,9 +847,10 @@ class Paneldns extends Module
         $error = null;
 
         try {
-            $resp = $api->get("/api/v1/zones?sub_client_id={$subClientId}&per_page=100");
+            // PAGE-01: zones page at a fixed 50 (per_page is ignored); read every page.
+            $resp = $api->getAllPages('/api/v1/zones', ['sub_client_id' => $subClientId]);
             if ($resp['ok']) {
-                $zones = $resp['data'] ?? [];
+                $zones = $resp['data'];
             } else {
                 $error = 'Unable to load zones. Please try again later.';
             }
@@ -844,7 +862,7 @@ class Paneldns extends Module
         $this->view->set('zones', $zones);
         $this->view->set('error', $error);
         $this->view->set('service_id', $serviceId);
-        $this->view->set('flash', $this->getFlash($serviceId));
+        $this->view->set('flash_messages', $this->flashMessages($serviceId));
         $this->view->set('csrf', $this->csrfToken($serviceId));
         return $this->view->fetch();
     }
@@ -865,9 +883,10 @@ class Paneldns extends Module
         $records = [];
         $error   = null;
         try {
-            $resp = $api->get("/api/v1/zones/{$zoneId}/records?per_page=200");
+            // PAGE-01: records honour per_page (1-500); read every page, not the first 200.
+            $resp = $api->getAllPages("/api/v1/zones/{$zoneId}/records", ['per_page' => 500]);
             if ($resp['ok']) {
-                $records = $resp['data'] ?? [];
+                $records = $resp['data'];
             } else {
                 $error = 'Unable to load records. Please try again later.';
             }
@@ -891,7 +910,7 @@ class Paneldns extends Module
         $this->view->set('records', $records);
         $this->view->set('error', $error);
         $this->view->set('service_id', $serviceId);
-        $this->view->set('flash', $this->getFlash($serviceId));
+        $this->view->set('flash_messages', $this->flashMessages($serviceId));
         $this->view->set('csrf', $this->csrfToken($serviceId));
         $this->view->set('edit_record_id', $editRecordId);
         $this->view->set('nameservers', $nameservers);
@@ -905,7 +924,7 @@ class Paneldns extends Module
         $this->view = $this->moduleView('zone_create');
         $this->view->set('service_id', $serviceId);
         $this->view->set('csrf', $this->csrfToken($serviceId));
-        $this->view->set('flash', $this->getFlash($serviceId));
+        $this->view->set('flash_messages', $this->flashMessages($serviceId));
         return $this->view->fetch();
     }
 
@@ -913,17 +932,20 @@ class Paneldns extends Module
     {
         $zones = [];
         try {
-            $resp  = $api->get("/api/v1/zones?sub_client_id={$subClientId}&per_page=100");
-            $zones = $resp['ok'] ? ($resp['data'] ?? []) : [];
+            // PAGE-01: every page, so a zone after the 50th can be picked.
+            $resp  = $api->getAllPages('/api/v1/zones', ['sub_client_id' => $subClientId]);
+            $zones = $resp['ok'] ? $resp['data'] : [];
         } catch (Throwable $e) {
             // Non-fatal — zone picker will be empty.
         }
 
         $this->view = $this->moduleView('zone_import');
         $this->view->set('zones', $zones);
+        // The view preselects this zone (records page "Import" link); it was never set.
+        $this->view->set('selected_zone_id', ((int) ($_GET['zone_id'] ?? 0)) ?: null);
         $this->view->set('service_id', $serviceId);
         $this->view->set('csrf', $this->csrfToken($serviceId));
-        $this->view->set('flash', $this->getFlash($serviceId));
+        $this->view->set('flash_messages', $this->flashMessages($serviceId));
         return $this->view->fetch();
     }
 
@@ -991,8 +1013,12 @@ class Paneldns extends Module
         try {
             $summary = $this->getSubClientSummary($api, $subClientId);
             if ($summary['ok']) {
-                $used  = (int) ($summary['data']['zones_used']  ?? $summary['data']['usage']['active_zones'] ?? 0);
-                $limit = (int) ($summary['data']['zone_limit']  ?? $summary['data']['plan']['zones'] ?? 0);
+                // QUOTA-KEYS-01: the summary is {usage: {zones}, limits: {zones}}. The keys
+                // read before (zones_used, usage.active_zones, zone_limit, plan.zones) do not
+                // exist, so the pre-flight never fired. limits.zones 0 = inherit the org
+                // plan (no sub-client cap); PanelDNS enforces that one itself.
+                $used  = (int) ($summary['data']['usage']['zones']  ?? 0);
+                $limit = (int) ($summary['data']['limits']['zones'] ?? 0);
                 if ($limit > 0 && $used >= $limit) {
                     $this->flash($serviceId, 'error',
                         "You've reached your zone limit ({$used}/{$limit}). Please contact support to upgrade.");
@@ -1041,6 +1067,11 @@ class Paneldns extends Module
 
         if (!$resp['ok']) {
             $this->flash($serviceId, 'error', 'Delete failed: ' . $this->apiError($resp));
+        } elseif (!empty($resp['warning'])) {
+            // DELETE-WARN-01: deleted in PanelDNS, but its DNS server refused; PanelDNS
+            // retries nightly and says so in `warning`. Show it rather than "Zone deleted."
+            $this->csrfRotate($serviceId);
+            $this->flash($serviceId, 'warning', 'Zone deleted in PanelDNS, with a warning: ' . (string) $resp['warning']);
         } else {
             $this->csrfRotate($serviceId);
             $this->flash($serviceId, 'success', 'Zone deleted.');
@@ -1069,14 +1100,18 @@ class Paneldns extends Module
             return $this->renderZoneImport($api, $subClientId, $serviceId);
         }
 
-        // SEC-M03: cap import payload to prevent memory-exhaustion DoS.
-        if (strlen($bindText) > 512 * 1024) {
-            $this->flash($serviceId, 'error', 'Import data too large (max 512 KB).');
+        // SEC-M03 / IMPORT-API-01: PanelDNS accepts at most IMPORT_MAX_CHARS characters
+        // (`zone_file` max:51200, which Laravel counts in characters). Refuse a longer file
+        // here with a clear message instead of sending it for a 422.
+        if (mb_strlen($bindText, 'UTF-8') > self::IMPORT_MAX_CHARS) {
+            $this->flash($serviceId, 'error', 'Zone file too large (max 51,200 characters).');
             return $this->renderZoneImport($api, $subClientId, $serviceId);
         }
 
         try {
-            $resp = $api->post("/api/v1/zones/{$zoneId}/import", ['bind' => $bindText]);
+            // IMPORT-API-01: the field is `zone_file`. The module sent `bind`, which
+            // PanelDNS does not read, so every import failed validation (422).
+            $resp = $api->post("/api/v1/zones/{$zoneId}/import", ['zone_file' => $bindText]);
         } catch (Throwable $e) {
             $this->flash($serviceId, 'error', 'Import failed. Please try again later.');
             return $this->renderZoneImport($api, $subClientId, $serviceId);
@@ -1087,9 +1122,10 @@ class Paneldns extends Module
             return $this->renderZoneImport($api, $subClientId, $serviceId);
         }
 
-        $count = $resp['data']['imported'] ?? '?';
+        // IMPORT-API-01: the import answers `data: null` (no count), so the old
+        // "Imported ? records" read a field that does not exist.
         $this->csrfRotate($serviceId);
-        $this->flash($serviceId, 'success', "Imported {$count} records into the zone.");
+        $this->flash($serviceId, 'success', 'Zone file imported.');
 
         // Redirect to the records view for that zone.
         $_GET['zone_id'] = $zoneId;
@@ -1490,10 +1526,8 @@ class Paneldns extends Module
         }
         if (empty($nameservers)) {
             try {
-                $nsResp = $api->get('/api/v1/org/nameservers');
-                if ($nsResp['ok'] && !empty($nsResp['data']['nameservers'])) {
-                    $nameservers = (array) $nsResp['data']['nameservers'];
-                }
+                // NS-EFFECTIVE-01: `effective`, else `nameservers` on an older server.
+                $nameservers = $api->orgNameservers();
             } catch (Throwable $e) { /* Non-fatal */ }
         }
 
@@ -1906,6 +1940,18 @@ class Paneldns extends Module
      *
      * @return array{type: string, msg: string}|null
      */
+    /**
+     * FLASH-VIEW-01: the views read `$flash_messages`, a list of {type, msg}; the module
+     * set `flash`, a single message, so no flash (errors included) ever showed.
+     *
+     * @return list<array{type: string, msg: string}>
+     */
+    private function flashMessages(int $serviceId): array
+    {
+        $f = $this->getFlash($serviceId);
+        return is_array($f) ? [$f] : [];
+    }
+
     private function getFlash(int $serviceId): ?array
     {
         if (session_status() === PHP_SESSION_NONE) { session_start(); }
@@ -2081,10 +2127,9 @@ class Paneldns extends Module
 
         $ns = [];
         try {
-            $resp = $api->get('/api/v1/org/nameservers');
-            if ($resp['ok'] && !empty($resp['data']['nameservers'])) {
-                $ns = (array) $resp['data']['nameservers'];
-            }
+            // NS-EFFECTIVE-01: the names new zones actually get (`effective`, 3.152.0+),
+            // not the configured white-label names, which may be unverified.
+            $ns = $api->orgNameservers();
         } catch (Throwable $e) { /* Non-fatal */ }
 
         $_SESSION[$cacheKey] = ['ns' => $ns, 'ts' => time()];
