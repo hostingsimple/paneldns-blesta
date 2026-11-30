@@ -30,7 +30,7 @@
  * email or by any value from $vars — billing systems do not verify client emails, and
  * $vars on an order carries the customer's own form input.
  *
- * @version 3.2.2
+ * @version 3.2.3
  * @link    https://paneldns.com
  */
 
@@ -751,11 +751,16 @@ class Paneldns extends Module
 
         // RATE-01: check rate limit before any work.
         if ($this->rateLimit($id)) {
-            return $this->h('<p class="alert alert-danger">Rate limit exceeded. Please wait before making more requests.</p>');
+            // Fixed markup, nothing to escape (h() here printed the tags as text).
+            return '<p class="alert alert-danger">Rate limit exceeded. Please wait before making more requests.</p>';
         }
 
-        $pdnsView   = $_GET['pdns']            ?? null;
-        $pdnsAction = $_POST['paneldns_action'] ?? null;
+        // FORM-FIELD-01 (3.2.3): every client-area form posts `pdns_action` (as the admin tab
+        // posts `pdns_admin_action`). This read `paneldns_action`, so no form ever reached
+        // its handler: every create, delete, import, record change and DNSSEC toggle just
+        // re-rendered the page.
+        $pdnsView   = $_GET['pdns']        ?? null;
+        $pdnsAction = $_POST['pdns_action'] ?? null;
 
         // POST dispatch — all mutations.
         if ($pdnsAction !== null) {
@@ -828,8 +833,30 @@ class Paneldns extends Module
         // NS card
         $nameservers = $this->fetchNameservers($api, $subClientId);
 
+        // OVERVIEW-VARS-01 (3.2.3): the zone-health widget read $zone_health, which nothing
+        // set. It now lists up to 5 zones whose status is not `active`, from the first page
+        // of the sub-client's zones (ZoneApiResource `status`). Non-fatal.
+        $zoneHealth = [];
+        try {
+            $zr = $api->get('/api/v1/zones', ['sub_client_id' => $subClientId]);
+            if ($zr['ok'] && is_array($zr['data'] ?? null)) {
+                foreach ($zr['data'] as $z) {
+                    if (is_array($z) && (string) ($z['status'] ?? 'active') !== 'active') {
+                        $zoneHealth[] = ['name' => (string) ($z['name'] ?? ''), 'status' => (string) ($z['status'] ?? '')];
+                    }
+                }
+                $zoneHealth = array_slice($zoneHealth, 0, 5);
+            }
+        } catch (Throwable $e) {
+            // Non-fatal — the widget simply does not render.
+        }
+
         $this->view = $this->moduleView('tab_client_usage');
         $this->view->set('not_provisioned', false);
+        // OVERVIEW-VARS-01: the view shows "Manage DNS Zones" only when $sub_client_id is set;
+        // nothing set it, so every provisioned service said "Provisioning is pending".
+        $this->view->set('sub_client_id', $subClientId);
+        $this->view->set('zone_health', $zoneHealth);
         $this->view->set('data', $data);
         $this->view->set('sso_url', $ssoUrl);
         $this->view->set('sso_error', $ssoError);
@@ -858,8 +885,23 @@ class Paneldns extends Module
             $error = 'Unable to load zones. Please try again later.';
         }
 
+        // OVERVIEW-VARS-01: the header read $zones_used / $zone_limit, which nothing set.
+        // Used is the zones just listed; the limit is the summary's limits.zones (0 = the
+        // org plan's, shown as a plain count). Non-fatal.
+        $zoneLimit = 0;
+        try {
+            $sum = $this->getSubClientSummary($api, $subClientId);
+            if ($sum['ok']) {
+                $zoneLimit = (int) ($sum['data']['limits']['zones'] ?? 0);
+            }
+        } catch (Throwable $e) {
+            // Non-fatal — the header shows the count without a limit.
+        }
+
         $this->view = $this->moduleView('zones');
         $this->view->set('zones', $zones);
+        $this->view->set('zones_used', count($zones));
+        $this->view->set('zone_limit', $zoneLimit);
         $this->view->set('error', $error);
         $this->view->set('service_id', $serviceId);
         $this->view->set('flash_messages', $this->flashMessages($serviceId));
@@ -1001,7 +1043,9 @@ class Paneldns extends Module
 
     private function doZoneCreate($api, int $subClientId, int $serviceId): string
     {
-        $name = trim((string) ($_POST['name'] ?? ''));
+        // FORM-FIELD-01: zone_create.pdt's field is `zone_name`; this read `name`, so even a
+        // dispatched create was refused as an empty name.
+        $name = trim((string) ($_POST['zone_name'] ?? ''));
 
         $nameError = $this->validateZoneName($name);
         if ($nameError !== null) {
@@ -1266,7 +1310,7 @@ class Paneldns extends Module
     /**
      * DNSSEC-01: enable or disable DNSSEC signing on a zone.
      *
-     * POST paneldns_action=do-dnssec-toggle with zone_id + enable (1|0).
+     * POST pdns_action=do-dnssec-toggle with zone_id + enable (1|0).
      */
     private function doDnssecToggle($api, int $subClientId, int $serviceId): string
     {
@@ -1314,7 +1358,7 @@ class Paneldns extends Module
     /**
      * Renders the admin service detail tab.
      *
-     * Shows sub-client summary, a list of up to 20 zones, and action buttons:
+     * Shows sub-client summary, the first page of zones (50), and action buttons:
      * - Resync: reload the summary data.
      * - Resend Welcome Email: mint a fresh SSO token and resend.
      * - Link existing sub-client (unlinked services only): see linkExistingSubClient().
@@ -1395,12 +1439,16 @@ class Paneldns extends Module
             $error = Language::_('paneldns.admin_actions.error', true);
         }
 
-        // Zone list — up to 20 zones.
-        $zones = [];
+        // ADMIN-PAGE-01: the first page of zones. /api/v1/zones pages at a fixed 50 and
+        // ignores per_page; the module sent per_page=20 and the tab said "first 20". The
+        // total comes from meta.total, so the tab can say how many it is not showing.
+        $zones      = [];
+        $zonesTotal = null;
         try {
-            $zonesResp = $api->get("/api/v1/zones?sub_client_id={$id}&per_page=20");
-            if ($zonesResp['ok']) {
-                $zones = $zonesResp['data'] ?? [];
+            $zonesResp = $api->get('/api/v1/zones', ['sub_client_id' => $id]);
+            if ($zonesResp['ok'] && is_array($zonesResp['data'] ?? null)) {
+                $zones      = array_values(array_filter($zonesResp['data'], 'is_array'));
+                $zonesTotal = isset($zonesResp['meta']['total']) ? (int) $zonesResp['meta']['total'] : null;
             }
         } catch (Throwable $e) {
             // Non-fatal — zones list is informational.
@@ -1423,6 +1471,9 @@ class Paneldns extends Module
         $this->view->set('link_success', $linkSuccess);
         $this->view->set('admin_url', $adminUrl);
         $this->view->set('zones', $zones);
+        $this->view->set('zones_total', $zonesTotal);
+        // DRIFT-404-01: the date drift sync last could not find the sub-client, or ''.
+        $this->view->set('drift_not_found', (string) $this->getServiceField($service, self::NOT_FOUND_FIELD));
         return $this->view->fetch();
     }
 
@@ -1665,11 +1716,38 @@ class Paneldns extends Module
     }
 
     /**
+     * DRIFT-404-01: a server whose sub-client lookups include at least this many 404s, and
+     * more 404s than other answers, is treated as a token/org mistake, not as deleted
+     * sub-clients. Same threshold as paneldns-whmcs and paneldns-reseller-whmcs.
+     */
+    public const MASS_NOT_FOUND_MIN = 3;
+
+    /** DRIFT-404-01: service field set (to the date) on a service whose sub-client was not found. */
+    public const NOT_FOUND_FIELD = 'drift_not_found';
+
+    /**
      * Drift sync cron task.
      *
      * Iterates all active/suspended PanelDNS services, fetches their upstream
      * sub-client status, and stamps Blesta services accordingly.
      * Capped at 100 services per run to avoid PHP timeouts.
+     *
+     * DRIFT-404-01 (3.2.3), as the WHMCS modules: a 404 never cancels the Blesta service.
+     * Up to 3.2.2 every 404 set the service `canceled`, so a wrong API token (another org's
+     * token on the server row) cancelled every service on that server in one run. Now a 404
+     * is logged and the service gets the `drift_not_found` field (shown on the admin tab);
+     * when 404s are most of a server's answers (MASS_NOT_FOUND_MIN), or the server answers
+     * 401/403, that server's services are left alone for the run and one log line names it.
+     * A 429 stops the run; the next one carries on.
+     *
+     * DRIFT-TRUTH-01 (3.2.3), as the WHMCS modules: Blesta is the source of truth for a
+     * service's status. Drift sync only tightens (decideDrift()): a service Blesta has
+     * active whose sub-client is suspended in PanelDNS is suspended in Blesta; a service
+     * Blesta has suspended whose sub-client is active in PanelDNS is suspended again in
+     * PanelDNS (Blesta untouched); anything else that differs (pending, in review, …) is
+     * logged as "drift reported, not applied". Up to 3.2.2 the second case set the Blesta
+     * service active, so a suspension for non-payment or abuse was lifted the night after
+     * anyone re-activated the sub-client in PanelDNS.
      */
     public function paneldnsDriftSync(array $run_settings): void
     {
@@ -1678,7 +1756,10 @@ class Paneldns extends Module
         $processed  = 0;
         $driftFixed = 0;
         $errors     = 0;
+        $flagged    = 0;
+        $reported   = 0;
         $limit      = 100;
+        $notes      = [];
 
         $moduleRows = $this->allModuleRows();
         if (empty($moduleRows)) {
@@ -1688,12 +1769,23 @@ class Paneldns extends Module
         foreach ($moduleRows as $row) {
             if ($processed >= $limit) break;
 
+            $rowId    = (int) ($row->id ?? 0);
+            $answered = 0;
+            $notFound = [];
+            $stopped  = null; // 'auth' | 'not_found' | 'rate_limited'
+
             try {
                 $api      = $this->makeApiFromRow($row);
                 $services = $this->getServicesForRow($row);
 
                 foreach ($services as $svc) {
                     if ($processed >= $limit) break;
+
+                    // As the WHMCS modules skip Terminated/Cancelled: a canceled service is
+                    // done (or waiting out its grace period, sub-client suspended upstream).
+                    if ((string) ($svc->status ?? '') === 'canceled') {
+                        continue;
+                    }
 
                     $subClientId = $this->getServiceField($svc, 'sub_client_id');
                     if (!$subClientId || !is_numeric($subClientId)) {
@@ -1702,23 +1794,66 @@ class Paneldns extends Module
                     }
 
                     try {
-                        $resp = $api->getSubClient((int) $subClientId);
+                        $resp   = $api->getSubClient((int) $subClientId);
+                        $status = (int) ($resp['status'] ?? 0);
 
-                        if (!$resp['ok'] && $resp['status'] === 404) {
-                            // Sub-client deleted upstream — cancel the Blesta service.
-                            $this->updateServiceStatus($svc->id, 'canceled');
-                            $driftFixed++;
-                        } elseif ($resp['ok']) {
-                            $upstreamStatus = $resp['data']['status'] ?? 'unknown';
-                            $blestaStatus   = $svc->status ?? '';
-
-                            if ($upstreamStatus === 'suspended' && $blestaStatus === 'active') {
-                                $this->updateServiceStatus($svc->id, 'suspended');
-                                $driftFixed++;
-                            } elseif ($upstreamStatus === 'active' && $blestaStatus === 'suspended') {
-                                $this->updateServiceStatus($svc->id, 'active');
-                                $driftFixed++;
+                        if (!$resp['ok'] && $status === 429) {
+                            $stopped = 'rate_limited';
+                            break;
+                        }
+                        if (!$resp['ok'] && in_array($status, [401, 403], true)) {
+                            // A refused token refuses every lookup: stop calling this server.
+                            $stopped = 'auth';
+                            break;
+                        }
+                        if (!$resp['ok'] && $status === 404) {
+                            // DRIFT-404-01: never cancel; flagged below once the run shows
+                            // the 404s are the exception on this server.
+                            $answered++;
+                            $notFound[] = [$svc, (int) $subClientId];
+                            if (count($notFound) >= self::MASS_NOT_FOUND_MIN && count($notFound) === $answered) {
+                                $processed++;
+                                $stopped = 'not_found';
+                                break;
                             }
+                        } elseif ($resp['ok']) {
+                            $answered++;
+                            $upstreamStatus = (string) ($resp['data']['status'] ?? 'unknown');
+                            $blestaStatus   = (string) ($svc->status ?? '');
+
+                            // DRIFT-TRUTH-01: Blesta is the source of truth; only tighten.
+                            $action = self::decideDrift($blestaStatus, $upstreamStatus);
+                            if ($action === 'upstream:suspend') {
+                                // Blesta suspended the service; the sub-client must not stay usable.
+                                $patch = $api->patchSubClient((int) $subClientId, ['status' => 'suspended']);
+                                if ($patch['ok'] ?? false) {
+                                    $driftFixed++;
+                                    $notes[] = "service #" . (int) $svc->id . ": sub-client {$subClientId} was active in PanelDNS"
+                                        . ' while Blesta has the service suspended; suspended it again in PanelDNS.';
+                                } elseif ((int) ($patch['status'] ?? 0) === 429) {
+                                    $stopped = 'rate_limited';
+                                    $processed++;
+                                    break;
+                                } else {
+                                    $errors++;
+                                }
+                            } elseif ($action !== null && str_starts_with($action, 'blesta:')) {
+                                $this->updateServiceStatus($svc->id, substr($action, 7));
+                                $driftFixed++;
+                            } elseif ($action !== null) {
+                                $notes[] = 'drift reported, not applied: service #' . (int) $svc->id . ' is "'
+                                    . preg_replace('/[^a-z_]/', '', $blestaStatus) . '" in Blesta, sub-client ' . $subClientId
+                                    . ' is "' . preg_replace('/[^a-z_]/', '', $upstreamStatus) . '" in PanelDNS.'
+                                    . ' Blesta is the source of truth; change whichever is wrong.';
+                                $reported++;
+                            }
+
+                            // Found again (e.g. the ID was corrected): clear an old flag.
+                            if ((string) $this->getServiceField($svc, self::NOT_FOUND_FIELD) !== '') {
+                                $this->storeServiceField($svc, self::NOT_FOUND_FIELD, '');
+                            }
+                        } else {
+                            $errors++; // transient; the next run retries
                         }
                     } catch (Throwable $e) {
                         $errors++;
@@ -1729,14 +1864,83 @@ class Paneldns extends Module
             } catch (Throwable $e) {
                 $errors++;
             }
+
+            if ($stopped === 'auth') {
+                $notes[] = "server row #{$rowId}: PanelDNS refused the API token (HTTP 401/403); no service was changed."
+                    . " Check the server's API token.";
+                continue;
+            }
+
+            if ($notFound !== []) {
+                if (self::looksLikeWrongOrg(count($notFound), $answered, $stopped === 'not_found')) {
+                    $notes[] = 'server row #' . $rowId . ': ' . count($notFound) . " of {$answered} sub-clients looked up"
+                        . ' were not found in PanelDNS. No service was changed or flagged: check that the'
+                        . " server's API token belongs to the right PanelDNS organisation.";
+                } else {
+                    foreach ($notFound as [$svc, $scId]) {
+                        $notes[] = "sub-client {$scId} of service #" . (int) $svc->id . ' was not found in PanelDNS (HTTP 404).'
+                            . ' The service was not changed. If the sub-client was deleted in PanelDNS on purpose,'
+                            . ' cancel the service in Blesta; otherwise check its sub-client ID.';
+                        if ((string) $this->getServiceField($svc, self::NOT_FOUND_FIELD) === ''
+                            && $this->storeServiceField($svc, self::NOT_FOUND_FIELD, date('Y-m-d'))) {
+                            $flagged++;
+                        }
+                    }
+                }
+            }
+
+            if ($stopped === 'rate_limited') {
+                $notes[] = 'drift sync stopped early: PanelDNS rate limit (HTTP 429); the next run carries on.';
+                break;
+            }
         }
 
         $this->log(
             'paneldns_drift_sync',
-            serialize(['processed' => $processed, 'drift_fixed' => $driftFixed, 'errors' => $errors]),
+            serialize(['processed' => $processed, 'drift_fixed' => $driftFixed, 'flagged' => $flagged, 'reported' => $reported,
+                       'errors' => $errors, 'notes' => $notes]),
             'output',
             true
         );
+    }
+
+    /**
+     * DRIFT-404-01: are these 404s a token/org mistake rather than deleted sub-clients?
+     * Same rule as the WHMCS modules' DriftSync::looksLikeWrongOrg().
+     */
+    /** DRIFT-TRUTH-01: the Blesta statuses drift sync may write, least to most restrictive. */
+    public const STATUS_RANK = ['active' => 0, 'suspended' => 1];
+
+    /**
+     * DRIFT-TRUTH-01: what to do for a Blesta status and an upstream sub-client status. The
+     * same decisions as the WHMCS modules' DriftSync::decide():
+     *
+     *   'upstream:suspend'   Blesta suspended, PanelDNS active: suspend the sub-client again
+     *   'blesta:suspended'   the upstream status is stricter than Blesta's: write it
+     *   'report:<status>'    it differs but is not stricter: log, never apply
+     *   null                 in step, or an unknown upstream status
+     *
+     * A sub-client is `active` or `suspended` (SubClientController); a deleted one is a 404,
+     * handled by DRIFT-404-01. Never returns an action that leaves a service less
+     * restricted than Blesta has it.
+     */
+    public static function decideDrift(string $blestaStatus, string $remoteStatus): ?string
+    {
+        if (!in_array($remoteStatus, ['active', 'suspended'], true) || $blestaStatus === $remoteStatus) {
+            return null;
+        }
+        if ($blestaStatus === 'suspended' && $remoteStatus === 'active') {
+            return 'upstream:suspend';
+        }
+        $stricter = isset(self::STATUS_RANK[$blestaStatus])
+            && self::STATUS_RANK[$remoteStatus] > self::STATUS_RANK[$blestaStatus];
+        return ($stricter ? 'blesta:' : 'report:') . $remoteStatus;
+    }
+
+    public static function looksLikeWrongOrg(int $notFound, int $answered, bool $stoppedEarly): bool
+    {
+        if ($stoppedEarly) return true;
+        return $notFound >= self::MASS_NOT_FOUND_MIN && $notFound * 2 > $answered;
     }
 
     /**
@@ -2118,7 +2322,11 @@ class Paneldns extends Module
     {
         if (session_status() === PHP_SESSION_NONE) { session_start(); }
 
-        $cacheKey = 'paneldns_ns_' . $subClientId;
+        // CACHE-KEY-01: keyed by server + sub-client. Sub-client ids repeat across PanelDNS
+        // servers (and orgs), so a key of the id alone showed one server's nameservers for
+        // a service on another in the same admin or client session. identityHash() is a
+        // truncated hash of the base URL and token, so a rotated token misses too.
+        $cacheKey = 'paneldns_ns_' . $api->identityHash() . '_' . $subClientId;
         $cached   = $_SESSION[$cacheKey] ?? null;
 
         if (is_array($cached) && !empty($cached['ns']) && (time() - (int) ($cached['ts'] ?? 0)) < 300) {
@@ -2149,8 +2357,18 @@ class Paneldns extends Module
     // Internal helpers
     // =========================================================================
 
+    /**
+     * @internal test seam: when set, called with the module row instead of building a real
+     * client, so the cron tasks can be exercised without HTTP. Never set in production.
+     * @var null|\Closure(object): PanelDnsApi
+     */
+    public static $apiFactory = null;
+
     private function makeApiFromRow($row): PanelDnsApi
     {
+        if (self::$apiFactory !== null) {
+            return (self::$apiFactory)($row);
+        }
         return $this->makeApi(
             rtrim($row->meta->base_url  ?? '', '/'),
             $row->meta->api_token ?? '',
@@ -2408,6 +2626,22 @@ class Paneldns extends Module
             $this->log('storeServiceField', $key . ': ' . $e->getMessage(), 'output', false);
             return false;
         }
+    }
+
+    /**
+     * JS-ESC-01 (3.2.3): a value as a JavaScript string literal, quotes included, for the
+     * views' confirm() handlers. The JSON_HEX_* flags turn < > ' " & into unicode escapes,
+     * so the literal can close neither a string, an attribute nor a <script>. Inside an
+     * HTML attribute, HTML-escape the result too: the browser decodes the attribute before
+     * JavaScript sees it. The views used addslashes(htmlspecialchars(…)), HTML escaping
+     * inside a JS string (the browser turns &#039; back into a bare ' before the script
+     * runs), safe only while no quote reached it. Same helper as paneldns-hostbill 2.5.2.
+     */
+    public static function jsString(string $v): string
+    {
+        $json = json_encode($v, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP
+            | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        return $json === false ? '""' : $json;
     }
 
     /**

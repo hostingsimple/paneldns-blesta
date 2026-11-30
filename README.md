@@ -11,7 +11,7 @@ the client area — giving clients the same experience as the WHMCS and HostBill
 **Blesta version:** 5.x  
 **PHP version:** 8.0–8.2  
 **PanelDNS:** 3.104.1 or later recommended (see [Account linking](#account-linking)); checked against the 3.152.0 API. The nameserver cards use `effective` from `GET /api/v1/org/nameservers`, which 3.152.0 added; an older server's configured nameservers are shown instead  
-**Status:** 3.2.1 is the first version that loads on Blesta. Earlier versions failed at class load (see the CHANGELOG). 3.2.2 fixes zone import, consent stamping, the quota pre-flight, paging and client-area messages. It has been checked against Blesta's module template, a stock module and a stubbed test, but **not yet on a live Blesta install**, so smoke-test it before selling it.
+**Status:** 3.2.1 is the first version that loads on Blesta. Earlier versions failed at class load (see the CHANGELOG). 3.2.2 fixes zone import, consent stamping, the quota pre-flight, paging and client-area messages; 3.2.3 makes the client-area forms work at all (they never reached their handlers before) and stops drift sync cancelling services on a 404 or lifting suspensions. It has been checked against Blesta's module template, a stock module and a stubbed test, but **not yet on a live Blesta install**, so smoke-test it before selling it.
 
 ---
 
@@ -29,7 +29,7 @@ the client area — giving clients the same experience as the WHMCS and HostBill
 | GDPR consent | Consent recorded at sub-client creation (`terms_acknowledged` + `terms_version` from `GET /api/v1/legal-version`) |
 | No account reuse | Provisioning always creates a **new** sub-client; it never attaches an existing one by email or by an ID in the order input |
 | Admin link existing | Admin-only, per-service action to attach an existing sub-client by its PanelDNS ID (see [Account linking](#account-linking)) |
-| Drift sync | Daily cron task reconciles Blesta service status with upstream |
+| Drift sync | Daily cron task reconciles Blesta service status with upstream, only ever tightening it (Blesta is the source of truth); a 404 flags the service for review, never cancels it |
 | Grace expiry | Daily cron task finalises deletions after grace period ends |
 | **Zone list** | Client sees all their DNS zones (every page, up to 5,000); create, delete, export. A delete PanelDNS reports with a `warning` (the DNS server refused) shows that warning |
 | **Zone create** | Form with full name validation (253-char, strict regex, no `..`) |
@@ -42,7 +42,7 @@ the client area — giving clients the same experience as the WHMCS and HostBill
 | **CSRF protection** | Per-service token, rotated on every successful mutation |
 | **Rate limiting** | 60 req/min per sub-client via session sliding window |
 | **Ownership checks** | Every zone/record action verifies `sub_client_id` matches — no ID guessing |
-| Admin zone list | Admin tab shows the first page of zones (50) with status badges |
+| Admin zone list | Admin tab shows the first page of zones (50) with status badges, and the total when there are more |
 | Admin re-sync | Admin button to refresh sub-client details |
 | Admin resend welcome | Resend the SSO welcome email from admin tab |
 
@@ -128,8 +128,17 @@ The module registers two cron tasks. Blesta's cron must be running:
 
 The drift sync:
 - Fetches upstream sub-client status for every active/suspended PanelDNS service.
-- Stamps the Blesta service `suspended` if the sub-client is suspended upstream.
-- Stamps the Blesta service `canceled` if the sub-client has been deleted upstream (404).
+- Blesta is the source of truth: drift sync only tightens. It stamps the Blesta service
+  `suspended` if the sub-client is suspended upstream; if Blesta has the service suspended
+  and the sub-client is active, it suspends the sub-client again in PanelDNS. It never sets a
+  service active, and any other difference is logged, not applied. Canceled services are
+  skipped.
+- Never cancels a service because PanelDNS answered 404. The 404 is logged and the service is
+  flagged for review (a warning on its PanelDNS admin tab); cancel it yourself if the
+  sub-client was deleted on purpose. When most of a server's lookups are 404s (3 or more), or
+  PanelDNS refuses the token (401/403), the token probably belongs to another organisation:
+  that server's services are left alone for the run and the module log says so.
+- Stops for the run on a 429 (rate limit); the next run carries on.
 - Processes up to 100 services per run.
 
 The grace expiry:

@@ -4,6 +4,74 @@ All notable changes are documented here. Follows [Keep a Changelog](https://keep
 
 ---
 
+## [3.2.3] — 2026-11-30
+
+### Fixed
+
+- **No client-area form ever did anything (FORM-FIELD-01).** Every client-area form posts
+  `pdns_action`, but `tabClientUsage()` read `paneldns_action`, so zone create, delete and
+  import, record add, edit and delete, and the DNSSEC toggle all just re-rendered the page.
+  This has been so in every released version, which means 3.2.2's import, quota and
+  delete-warning fixes could not be reached from the client area either. The reader now uses
+  `pdns_action`. Zone create also read `name` where its form posts `zone_name`, so even a
+  dispatched create was refused as an empty name. 3.2.2's stub test called the handlers
+  directly and missed both; the new walk test below drives the real request path.
+- **Drift sync lifted suspensions (DRIFT-TRUTH-01).** A service Blesta had suspended whose
+  sub-client was active in PanelDNS was set active in Blesta, so a suspension for non-payment
+  or abuse ended the night after anyone re-activated the sub-client in PanelDNS. As the WHMCS
+  modules: Blesta is the source of truth and drift sync only tightens. That case now suspends
+  the sub-client again in PanelDNS; an active service whose sub-client is suspended is still
+  suspended in Blesta; any other difference (pending, in review) is logged "drift reported,
+  not applied". Canceled services are not looked up any more.
+- **The overview always said "Provisioning is pending" (OVERVIEW-VARS-01).** The view shows the
+  **Manage DNS Zones** button only when `$sub_client_id` is set, and nothing set it. The
+  zone-health widget (`$zone_health`) and the zone list header (`$zones_used`, `$zone_limit`)
+  were never set either. The overview now passes the sub-client id and up to five non-active
+  zones from the first page of `GET /api/v1/zones`; the zone list passes the count it listed
+  and `limits.zones` from the sub-client summary.
+- **The confirm() handlers used `addslashes(htmlspecialchars(…))` (JS-ESC-01).** HTML escaping
+  inside a JavaScript string, which the browser undoes before the script runs; the record
+  type in the record-delete confirm comes from the API. Zone delete, record delete and the
+  DNSSEC toggle now use `Paneldns::jsString()` (`json_encode` with the `JSON_HEX_*` flags),
+  HTML-escaped for the attribute, as paneldns-hostbill 2.5.2.
+- The client area's rate-limit notice was passed through `h()` and printed its own HTML tags.
+- **A 404 cancelled the Blesta service (DRIFT-404-01).** Drift sync set a service `canceled`
+  whenever `GET /api/v1/sub-clients/{id}` answered 404, so a wrong API token on a server
+  (another organisation's) cancelled every service on that server in one run. As the WHMCS
+  modules do since paneldns-whmcs 1.1.4 / paneldns-reseller-whmcs 1.9.6, a 404 now changes
+  nothing: it is logged and the service gets a `drift_not_found` field, shown as a warning on
+  its PanelDNS admin tab and cleared when a later run finds the sub-client. When 404s are most
+  of a server's answers (3 or more), or the server answers 401/403, that server's services are
+  left alone for the run and one module-log line names it. A 429 stops the run.
+- **The client overview's re-consent banner and the zone list's Records column read fields the
+  API never returns.** `requires_consent` is not in the sub-client summary (licence-status has
+  one, but it is about the reseller's own user), and `record_count` is not in ZoneApiResource,
+  so the column always said 0. Both are removed.
+- **The admin tab sent `per_page=20` (ADMIN-PAGE-01).** `/api/v1/zones` ignores it and pages at
+  a fixed 50. The tab asks for the first page without it and says "Zones (N)", or "first 50 of
+  TOTAL" from `meta.total`.
+- **The nameserver session cache was keyed by sub-client id only (CACHE-KEY-01).** Ids repeat
+  across PanelDNS servers, so one server's nameservers could be shown for a service on another.
+  The key now includes `PanelDnsApi::identityHash()` (base URL + token).
+
+### Removed
+
+- `PLAN.md`, the original build plan for a `/platform/v1` module this never became.
+
+### Tested
+
+The standalone stub script from 3.2.2, extended (not committed): **88 passed** (the 28 from
+3.2.2, kept passing, plus 60 new). The drift sync runs through a new `Paneldns::$apiFactory`
+test seam: one 404 among five, all 404s (stops after 3, nothing flagged), 401 on one server
+with a second still checked, 429 stopping the run, the flag cleared and not re-written, and
+the DRIFT-TRUTH-01 cases (never set active, re-suspend upstream, report a pending service,
+skip canceled). A walk test renders every client-area page from the real `.pdt` files, reads
+each form's fields out of the HTML, posts them through `tabClientUsage()`, and checks that
+all seven actions reach their handler and call the API (and that the old field name and a
+wrong CSRF token dispatch nothing). The confirms are parsed back out of the rendered HTML
+with a zone name and record type holding `'`, `"`, `</script>` and `&`. `php -l` on every
+changed file. **Still not run on a live Blesta install.**
+
 ## [3.2.2] — 2026-11-30
 
 ### Fixed — API parity with PanelDNS 3.152.0
