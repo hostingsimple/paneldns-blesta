@@ -8,6 +8,33 @@ All notable changes are documented here. Follows [Keep a Changelog](https://keep
 
 ### Fixed
 
+- **No client-area form ever did anything (FORM-FIELD-01).** Every client-area form posts
+  `pdns_action`, but `tabClientUsage()` read `paneldns_action`, so zone create, delete and
+  import, record add, edit and delete, and the DNSSEC toggle all just re-rendered the page.
+  This has been so in every released version, which means 3.2.2's import, quota and
+  delete-warning fixes could not be reached from the client area either. The reader now uses
+  `pdns_action`. Zone create also read `name` where its form posts `zone_name`, so even a
+  dispatched create was refused as an empty name. 3.2.2's stub test called the handlers
+  directly and missed both; the new walk test below drives the real request path.
+- **Drift sync lifted suspensions (DRIFT-TRUTH-01).** A service Blesta had suspended whose
+  sub-client was active in PanelDNS was set active in Blesta, so a suspension for non-payment
+  or abuse ended the night after anyone re-activated the sub-client in PanelDNS. As the WHMCS
+  modules: Blesta is the source of truth and drift sync only tightens. That case now suspends
+  the sub-client again in PanelDNS; an active service whose sub-client is suspended is still
+  suspended in Blesta; any other difference (pending, in review) is logged "drift reported,
+  not applied". Canceled services are not looked up any more.
+- **The overview always said "Provisioning is pending" (OVERVIEW-VARS-01).** The view shows the
+  **Manage DNS Zones** button only when `$sub_client_id` is set, and nothing set it. The
+  zone-health widget (`$zone_health`) and the zone list header (`$zones_used`, `$zone_limit`)
+  were never set either. The overview now passes the sub-client id and up to five non-active
+  zones from the first page of `GET /api/v1/zones`; the zone list passes the count it listed
+  and `limits.zones` from the sub-client summary.
+- **The confirm() handlers used `addslashes(htmlspecialchars(…))` (JS-ESC-01).** HTML escaping
+  inside a JavaScript string, which the browser undoes before the script runs; the record
+  type in the record-delete confirm comes from the API. Zone delete, record delete and the
+  DNSSEC toggle now use `Paneldns::jsString()` (`json_encode` with the `JSON_HEX_*` flags),
+  HTML-escaped for the attribute, as paneldns-hostbill 2.5.2.
+- The client area's rate-limit notice was passed through `h()` and printed its own HTML tags.
 - **A 404 cancelled the Blesta service (DRIFT-404-01).** Drift sync set a service `canceled`
   whenever `GET /api/v1/sub-clients/{id}` answered 404, so a wrong API token on a server
   (another organisation's) cancelled every service on that server in one run. As the WHMCS
@@ -33,11 +60,16 @@ All notable changes are documented here. Follows [Keep a Changelog](https://keep
 
 ### Tested
 
-The standalone stub script from 3.2.2, extended (not committed): **58 passed** (the 28 from
-3.2.2, kept passing, plus 30 new). The drift sync runs through a new `Paneldns::$apiFactory`
+The standalone stub script from 3.2.2, extended (not committed): **88 passed** (the 28 from
+3.2.2, kept passing, plus 60 new). The drift sync runs through a new `Paneldns::$apiFactory`
 test seam: one 404 among five, all 404s (stops after 3, nothing flagged), 401 on one server
-with a second still checked, 429 stopping the run, the flag cleared and not re-written. The
-admin tab and both client views are rendered from the real `.pdt` files. `php -l` on every
+with a second still checked, 429 stopping the run, the flag cleared and not re-written, and
+the DRIFT-TRUTH-01 cases (never set active, re-suspend upstream, report a pending service,
+skip canceled). A walk test renders every client-area page from the real `.pdt` files, reads
+each form's fields out of the HTML, posts them through `tabClientUsage()`, and checks that
+all seven actions reach their handler and call the API (and that the old field name and a
+wrong CSRF token dispatch nothing). The confirms are parsed back out of the rendered HTML
+with a zone name and record type holding `'`, `"`, `</script>` and `&`. `php -l` on every
 changed file. **Still not run on a live Blesta install.**
 
 ## [3.2.2] — 2026-11-30
