@@ -508,15 +508,8 @@ class Paneldns extends Module
             $payload['password'] = $vars['sub_client_password'];
         }
 
-        // GDPR-01: fetch current legal/consent version and include in create payload.
-        try {
-            $legalResp = $api->get('/api/v1/legal-version');
-            if ($legalResp['ok'] && !empty($legalResp['data']['version'])) {
-                $payload['consent_version'] = $legalResp['data']['version'];
-            }
-        } catch (Throwable $e) {
-            // Non-fatal — proceed without consent_version if endpoint is unavailable.
-        }
+        // GDPR-01 / CONSENT-API-01: stamp consent at creation.
+        $payload += $this->consentFields($api);
 
         $resp = $api->createSubClient($payload);
 
@@ -556,6 +549,29 @@ class Paneldns extends Module
             ['key' => 'sub_client_email',      'value' => $email,                'encrypted' => 0],
             ['key' => 'grace_period_deadline', 'value' => '',                    'encrypted' => 0],
         ];
+    }
+
+    /**
+     * GDPR-01 / CONSENT-API-01: the create-payload fields that make PanelDNS record consent.
+     *
+     * PanelDNS records it only when the create carries both `terms_acknowledged` and
+     * `terms_version` (SubClientController::store). The module sent `consent_version`,
+     * which PanelDNS ignores, so no sub-client it created had consent recorded. The
+     * version is GET /api/v1/legal-version's top-level `version`; without one, nothing
+     * is sent and the sub-client is created without a consent record (non-fatal).
+     *
+     * @return array{terms_acknowledged?: true, terms_version?: string}
+     */
+    private function consentFields($api): array
+    {
+        try {
+            $legalResp = $api->get('/api/v1/legal-version');
+            $version   = $legalResp['ok'] ? trim((string) ($legalResp['data']['version'] ?? '')) : '';
+        } catch (Throwable $e) {
+            return [];
+        }
+
+        return $version === '' ? [] : ['terms_acknowledged' => true, 'terms_version' => $version];
     }
 
     public function suspendService($package, $service, $parent_package = null, $parent_service = null)
