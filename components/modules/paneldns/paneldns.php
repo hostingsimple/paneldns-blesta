@@ -528,12 +528,10 @@ class Paneldns extends Module
         }
 
         // NS-STORE-01: fetch org nameservers after creation and store in service notes.
+        // NS-EFFECTIVE-01: `effective` (3.152.0+), else `nameservers` on an older server.
         $storedNs = '';
         try {
-            $nsResp = $api->get('/api/v1/org/nameservers');
-            if ($nsResp['ok'] && !empty($nsResp['data']['nameservers'])) {
-                $storedNs = implode(',', (array) $nsResp['data']['nameservers']);
-            }
+            $storedNs = implode(',', $api->orgNameservers());
         } catch (Throwable $e) {
             // Non-fatal.
         }
@@ -1521,10 +1519,8 @@ class Paneldns extends Module
         }
         if (empty($nameservers)) {
             try {
-                $nsResp = $api->get('/api/v1/org/nameservers');
-                if ($nsResp['ok'] && !empty($nsResp['data']['nameservers'])) {
-                    $nameservers = (array) $nsResp['data']['nameservers'];
-                }
+                // NS-EFFECTIVE-01: `effective`, else `nameservers` on an older server.
+                $nameservers = $api->orgNameservers();
             } catch (Throwable $e) { /* Non-fatal */ }
         }
 
@@ -2112,10 +2108,9 @@ class Paneldns extends Module
 
         $ns = [];
         try {
-            $resp = $api->get('/api/v1/org/nameservers');
-            if ($resp['ok'] && !empty($resp['data']['nameservers'])) {
-                $ns = (array) $resp['data']['nameservers'];
-            }
+            // NS-EFFECTIVE-01: the names new zones actually get (`effective`, 3.152.0+),
+            // not the configured white-label names, which may be unverified.
+            $ns = $api->orgNameservers();
         } catch (Throwable $e) { /* Non-fatal */ }
 
         $_SESSION[$cacheKey] = ['ns' => $ns, 'ts' => time()];
