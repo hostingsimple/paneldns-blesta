@@ -1010,8 +1010,12 @@ class Paneldns extends Module
         try {
             $summary = $this->getSubClientSummary($api, $subClientId);
             if ($summary['ok']) {
-                $used  = (int) ($summary['data']['zones_used']  ?? $summary['data']['usage']['active_zones'] ?? 0);
-                $limit = (int) ($summary['data']['zone_limit']  ?? $summary['data']['plan']['zones'] ?? 0);
+                // QUOTA-KEYS-01: the summary is {usage: {zones}, limits: {zones}}. The keys
+                // read before (zones_used, usage.active_zones, zone_limit, plan.zones) do not
+                // exist, so the pre-flight never fired. limits.zones 0 = inherit the org
+                // plan (no sub-client cap); PanelDNS enforces that one itself.
+                $used  = (int) ($summary['data']['usage']['zones']  ?? 0);
+                $limit = (int) ($summary['data']['limits']['zones'] ?? 0);
                 if ($limit > 0 && $used >= $limit) {
                     $this->flash($serviceId, 'error',
                         "You've reached your zone limit ({$used}/{$limit}). Please contact support to upgrade.");
