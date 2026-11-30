@@ -849,9 +849,10 @@ class Paneldns extends Module
         $error = null;
 
         try {
-            $resp = $api->get("/api/v1/zones?sub_client_id={$subClientId}&per_page=100");
+            // PAGE-01: zones page at a fixed 50 (per_page is ignored); read every page.
+            $resp = $api->getAllPages('/api/v1/zones', ['sub_client_id' => $subClientId]);
             if ($resp['ok']) {
-                $zones = $resp['data'] ?? [];
+                $zones = $resp['data'];
             } else {
                 $error = 'Unable to load zones. Please try again later.';
             }
@@ -884,9 +885,10 @@ class Paneldns extends Module
         $records = [];
         $error   = null;
         try {
-            $resp = $api->get("/api/v1/zones/{$zoneId}/records?per_page=200");
+            // PAGE-01: records honour per_page (1-500); read every page, not the first 200.
+            $resp = $api->getAllPages("/api/v1/zones/{$zoneId}/records", ['per_page' => 500]);
             if ($resp['ok']) {
-                $records = $resp['data'] ?? [];
+                $records = $resp['data'];
             } else {
                 $error = 'Unable to load records. Please try again later.';
             }
@@ -932,8 +934,9 @@ class Paneldns extends Module
     {
         $zones = [];
         try {
-            $resp  = $api->get("/api/v1/zones?sub_client_id={$subClientId}&per_page=100");
-            $zones = $resp['ok'] ? ($resp['data'] ?? []) : [];
+            // PAGE-01: every page, so a zone after the 50th can be picked.
+            $resp  = $api->getAllPages('/api/v1/zones', ['sub_client_id' => $subClientId]);
+            $zones = $resp['ok'] ? $resp['data'] : [];
         } catch (Throwable $e) {
             // Non-fatal — zone picker will be empty.
         }
