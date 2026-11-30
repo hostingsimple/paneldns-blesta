@@ -2214,7 +2214,11 @@ class Paneldns extends Module
     {
         if (session_status() === PHP_SESSION_NONE) { session_start(); }
 
-        $cacheKey = 'paneldns_ns_' . $subClientId;
+        // CACHE-KEY-01: keyed by server + sub-client. Sub-client ids repeat across PanelDNS
+        // servers (and orgs), so a key of the id alone showed one server's nameservers for
+        // a service on another in the same admin or client session. identityHash() is a
+        // truncated hash of the base URL and token, so a rotated token misses too.
+        $cacheKey = 'paneldns_ns_' . $api->identityHash() . '_' . $subClientId;
         $cached   = $_SESSION[$cacheKey] ?? null;
 
         if (is_array($cached) && !empty($cached['ns']) && (time() - (int) ($cached['ts'] ?? 0)) < 300) {
