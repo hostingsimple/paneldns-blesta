@@ -46,9 +46,10 @@
         <div class="panel-body" style="padding:24px;">
             <h2 style="margin:0 0 6px; font-size:18px; color:#111827;">Import zone from BIND text</h2>
             <p style="margin:0 0 20px; color:#6b7280; font-size:13px;">
-                Paste the contents of a BIND-format zone file. Records will be added into the
-                selected zone. Existing records are <strong>preserved</strong> &mdash; this is
-                an additive import.
+                Paste the contents of a BIND-format zone file to import it into the selected
+                zone. Depending on the zone's DNS server, the import may
+                <strong>replace</strong> records that are not in the file, so include every
+                record you want to keep.
             </p>
 
             <?php if (empty($zones)) { ?>
@@ -83,7 +84,7 @@
                     <label style="display:block; font-size:13px; font-weight:600; color:#374151; margin-bottom:6px;">
                         BIND zone text <span style="color:#dc2626;">*</span>
                     </label>
-                    <textarea name="bind_text" rows="14" required
+                    <textarea name="bind_text" rows="14" required maxlength="51200"
                               placeholder="$ORIGIN example.com.
 $TTL 3600
 @   IN  SOA  ns1.example.com. hostmaster.example.com. (
@@ -99,7 +100,7 @@ www IN  CNAME @
                               style="width:100%; padding:12px 14px; border:1px solid #d1d5db; border-radius:6px; font-size:12.5px; font-family:monospace; line-height:1.5; resize:vertical; box-sizing:border-box;"></textarea>
                     <p style="margin:6px 0 0; font-size:12px; color:#9ca3af;">
                         Standard BIND syntax. SOA, NS, A, AAAA, CNAME, MX, TXT, SRV, CAA, etc.
-                        Maximum 512&nbsp;KB per import.
+                        Maximum 51,200 characters per import.
                     </p>
                 </div>
 

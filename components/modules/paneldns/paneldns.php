@@ -44,6 +44,9 @@ class Paneldns extends Module
         'PTR', 'TLSA', 'SSHFP', 'HTTPS', 'NAPTR',
     ];
 
+    /** IMPORT-API-01: PanelDNS's limit for POST /zones/{id}/import (`zone_file` max:51200). */
+    private const IMPORT_MAX_CHARS = 51200;
+
     public function __construct()
     {
         // BLESTA-LOAD-04: $this->Input is used throughout (row and service validation,
@@ -1069,14 +1072,18 @@ class Paneldns extends Module
             return $this->renderZoneImport($api, $subClientId, $serviceId);
         }
 
-        // SEC-M03: cap import payload to prevent memory-exhaustion DoS.
-        if (strlen($bindText) > 512 * 1024) {
-            $this->flash($serviceId, 'error', 'Import data too large (max 512 KB).');
+        // SEC-M03 / IMPORT-API-01: PanelDNS accepts at most IMPORT_MAX_CHARS characters
+        // (`zone_file` max:51200, which Laravel counts in characters). Refuse a longer file
+        // here with a clear message instead of sending it for a 422.
+        if (mb_strlen($bindText, 'UTF-8') > self::IMPORT_MAX_CHARS) {
+            $this->flash($serviceId, 'error', 'Zone file too large (max 51,200 characters).');
             return $this->renderZoneImport($api, $subClientId, $serviceId);
         }
 
         try {
-            $resp = $api->post("/api/v1/zones/{$zoneId}/import", ['bind' => $bindText]);
+            // IMPORT-API-01: the field is `zone_file`. The module sent `bind`, which
+            // PanelDNS does not read, so every import failed validation (422).
+            $resp = $api->post("/api/v1/zones/{$zoneId}/import", ['zone_file' => $bindText]);
         } catch (Throwable $e) {
             $this->flash($serviceId, 'error', 'Import failed. Please try again later.');
             return $this->renderZoneImport($api, $subClientId, $serviceId);
@@ -1087,9 +1094,10 @@ class Paneldns extends Module
             return $this->renderZoneImport($api, $subClientId, $serviceId);
         }
 
-        $count = $resp['data']['imported'] ?? '?';
+        // IMPORT-API-01: the import answers `data: null` (no count), so the old
+        // "Imported ? records" read a field that does not exist.
         $this->csrfRotate($serviceId);
-        $this->flash($serviceId, 'success', "Imported {$count} records into the zone.");
+        $this->flash($serviceId, 'success', 'Zone file imported.');
 
         // Redirect to the records view for that zone.
         $_GET['zone_id'] = $zoneId;
