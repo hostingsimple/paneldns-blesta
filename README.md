@@ -11,7 +11,7 @@ the client area — giving clients the same experience as the WHMCS and HostBill
 **Blesta version:** 5.x  
 **PHP version:** 8.0–8.2  
 **PanelDNS:** 3.104.1 or later recommended (see [Account linking](#account-linking)); checked against the 3.152.0 API. The nameserver cards use `effective` from `GET /api/v1/org/nameservers`, which 3.152.0 added; an older server's configured nameservers are shown instead  
-**Status:** 3.2.1 is the first version that loads on Blesta. Earlier versions failed at class load (see the CHANGELOG). 3.2.2 fixes zone import, consent stamping, the quota pre-flight, paging and client-area messages. It has been checked against Blesta's module template, a stock module and a stubbed test, but **not yet on a live Blesta install**, so smoke-test it before selling it.
+**Status:** 3.2.1 is the first version that loads on Blesta. Earlier versions failed at class load (see the CHANGELOG). 3.2.2 fixes zone import, consent stamping, the quota pre-flight, paging and client-area messages; 3.2.3 stops drift sync cancelling services on a 404. It has been checked against Blesta's module template, a stock module and a stubbed test, but **not yet on a live Blesta install**, so smoke-test it before selling it.
 
 ---
 

@@ -4,6 +4,42 @@ All notable changes are documented here. Follows [Keep a Changelog](https://keep
 
 ---
 
+## [3.2.3] — 2026-11-30
+
+### Fixed
+
+- **A 404 cancelled the Blesta service (DRIFT-404-01).** Drift sync set a service `canceled`
+  whenever `GET /api/v1/sub-clients/{id}` answered 404, so a wrong API token on a server
+  (another organisation's) cancelled every service on that server in one run. As the WHMCS
+  modules do since paneldns-whmcs 1.1.4 / paneldns-reseller-whmcs 1.9.6, a 404 now changes
+  nothing: it is logged and the service gets a `drift_not_found` field, shown as a warning on
+  its PanelDNS admin tab and cleared when a later run finds the sub-client. When 404s are most
+  of a server's answers (3 or more), or the server answers 401/403, that server's services are
+  left alone for the run and one module-log line names it. A 429 stops the run.
+- **The client overview's re-consent banner and the zone list's Records column read fields the
+  API never returns.** `requires_consent` is not in the sub-client summary (licence-status has
+  one, but it is about the reseller's own user), and `record_count` is not in ZoneApiResource,
+  so the column always said 0. Both are removed.
+- **The admin tab sent `per_page=20` (ADMIN-PAGE-01).** `/api/v1/zones` ignores it and pages at
+  a fixed 50. The tab asks for the first page without it and says "Zones (N)", or "first 50 of
+  TOTAL" from `meta.total`.
+- **The nameserver session cache was keyed by sub-client id only (CACHE-KEY-01).** Ids repeat
+  across PanelDNS servers, so one server's nameservers could be shown for a service on another.
+  The key now includes `PanelDnsApi::identityHash()` (base URL + token).
+
+### Removed
+
+- `PLAN.md`, the original build plan for a `/platform/v1` module this never became.
+
+### Tested
+
+The standalone stub script from 3.2.2, extended (not committed): **58 passed** (the 28 from
+3.2.2, kept passing, plus 30 new). The drift sync runs through a new `Paneldns::$apiFactory`
+test seam: one 404 among five, all 404s (stops after 3, nothing flagged), 401 on one server
+with a second still checked, 429 stopping the run, the flag cleared and not re-written. The
+admin tab and both client views are rendered from the real `.pdt` files. `php -l` on every
+changed file. **Still not run on a live Blesta install.**
+
 ## [3.2.2] — 2026-11-30
 
 ### Fixed — API parity with PanelDNS 3.152.0

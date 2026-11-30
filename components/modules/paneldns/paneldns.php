@@ -30,7 +30,7 @@
  * email or by any value from $vars — billing systems do not verify client emails, and
  * $vars on an order carries the customer's own form input.
  *
- * @version 3.2.2
+ * @version 3.2.3
  * @link    https://paneldns.com
  */
 
