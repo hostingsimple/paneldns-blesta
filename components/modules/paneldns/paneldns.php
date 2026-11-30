@@ -836,7 +836,7 @@ class Paneldns extends Module
         $this->view->set('error', $error);
         $this->view->set('nameservers', $nameservers);
         $this->view->set('service_id', $serviceId);
-        $this->view->set('flash', $this->getFlash($serviceId));
+        $this->view->set('flash_messages', $this->flashMessages($serviceId));
         $this->view->set('csrf', $this->csrfToken($serviceId));
         return $this->view->fetch();
     }
@@ -862,7 +862,7 @@ class Paneldns extends Module
         $this->view->set('zones', $zones);
         $this->view->set('error', $error);
         $this->view->set('service_id', $serviceId);
-        $this->view->set('flash', $this->getFlash($serviceId));
+        $this->view->set('flash_messages', $this->flashMessages($serviceId));
         $this->view->set('csrf', $this->csrfToken($serviceId));
         return $this->view->fetch();
     }
@@ -910,7 +910,7 @@ class Paneldns extends Module
         $this->view->set('records', $records);
         $this->view->set('error', $error);
         $this->view->set('service_id', $serviceId);
-        $this->view->set('flash', $this->getFlash($serviceId));
+        $this->view->set('flash_messages', $this->flashMessages($serviceId));
         $this->view->set('csrf', $this->csrfToken($serviceId));
         $this->view->set('edit_record_id', $editRecordId);
         $this->view->set('nameservers', $nameservers);
@@ -924,7 +924,7 @@ class Paneldns extends Module
         $this->view = $this->moduleView('zone_create');
         $this->view->set('service_id', $serviceId);
         $this->view->set('csrf', $this->csrfToken($serviceId));
-        $this->view->set('flash', $this->getFlash($serviceId));
+        $this->view->set('flash_messages', $this->flashMessages($serviceId));
         return $this->view->fetch();
     }
 
@@ -941,9 +941,11 @@ class Paneldns extends Module
 
         $this->view = $this->moduleView('zone_import');
         $this->view->set('zones', $zones);
+        // The view preselects this zone (records page "Import" link); it was never set.
+        $this->view->set('selected_zone_id', ((int) ($_GET['zone_id'] ?? 0)) ?: null);
         $this->view->set('service_id', $serviceId);
         $this->view->set('csrf', $this->csrfToken($serviceId));
-        $this->view->set('flash', $this->getFlash($serviceId));
+        $this->view->set('flash_messages', $this->flashMessages($serviceId));
         return $this->view->fetch();
     }
 
@@ -1065,6 +1067,11 @@ class Paneldns extends Module
 
         if (!$resp['ok']) {
             $this->flash($serviceId, 'error', 'Delete failed: ' . $this->apiError($resp));
+        } elseif (!empty($resp['warning'])) {
+            // DELETE-WARN-01: deleted in PanelDNS, but its DNS server refused; PanelDNS
+            // retries nightly and says so in `warning`. Show it rather than "Zone deleted."
+            $this->csrfRotate($serviceId);
+            $this->flash($serviceId, 'warning', 'Zone deleted in PanelDNS, with a warning: ' . (string) $resp['warning']);
         } else {
             $this->csrfRotate($serviceId);
             $this->flash($serviceId, 'success', 'Zone deleted.');
@@ -1933,6 +1940,18 @@ class Paneldns extends Module
      *
      * @return array{type: string, msg: string}|null
      */
+    /**
+     * FLASH-VIEW-01: the views read `$flash_messages`, a list of {type, msg}; the module
+     * set `flash`, a single message, so no flash (errors included) ever showed.
+     *
+     * @return list<array{type: string, msg: string}>
+     */
+    private function flashMessages(int $serviceId): array
+    {
+        $f = $this->getFlash($serviceId);
+        return is_array($f) ? [$f] : [];
+    }
+
     private function getFlash(int $serviceId): ?array
     {
         if (session_status() === PHP_SESSION_NONE) { session_start(); }
