@@ -4,6 +4,63 @@ All notable changes are documented here. Follows [Keep a Changelog](https://keep
 
 ---
 
+## [3.2.2] — 2026-11-30
+
+### Fixed — API parity with PanelDNS 3.152.0
+
+Each checked against the PanelDNS 3.152.0 Reseller API source.
+
+- **Zone import never worked (IMPORT-API-01).** `POST /api/v1/zones/{id}/import` requires
+  `zone_file`; the module sent `bind`, so every import failed validation. The module also
+  allowed 512 KB where PanelDNS accepts 51,200 characters, and read `data.imported`, which
+  the endpoint does not return (`data` is null). It now sends `zone_file`, refuses a longer
+  file before sending (counted in characters, with `maxlength` on the textarea), and says
+  "Zone file imported.". The form no longer promises an additive import: some DNS servers
+  replace records that are not in the file.
+- **Consent was never recorded (CONSENT-API-01).** PanelDNS records consent only when the
+  create carries both `terms_acknowledged` and `terms_version`. The module sent
+  `consent_version`, which is ignored. Sub-clients created by earlier versions have no
+  consent record.
+- **The zone-quota pre-flight never fired (QUOTA-KEYS-01).** It read `zones_used`,
+  `usage.active_zones`, `zone_limit` and `plan.zones`; the summary returns `usage.zones`
+  and `limits.zones`. A limit of 0 (inherit the org plan) still skips the pre-flight, and
+  PanelDNS enforces the plan limit itself.
+- **Only the first 50 zones were listed (PAGE-01).** The zone list and import picker sent
+  `per_page=100`, which `/zones` ignores (fixed 50 per page), and read one page. The records
+  page read one page of 200. All three now read every page (`PanelDnsApi::getAllPages()`,
+  bounded at 100 pages), records at 500 per page.
+- **Nameservers could be unverified white-label names (NS-EFFECTIVE-01).** The service
+  notes, welcome email and nameserver cards read `nameservers` from
+  `GET /api/v1/org/nameservers`, the configured white-label names whether verified or not.
+  They now read `effective` (verified white-label, else the server group's, else the
+  platform defaults) and fall back to `nameservers` on servers older than 3.152.0. Package
+  and server NS overrides still take precedence in the welcome email.
+- **No client-area message was ever shown (FLASH-VIEW-01).** Every view reads
+  `$flash_messages`; the module set `flash`, so success and error messages (a refused
+  import, a quota refusal, a failed create) never appeared. Also found in this pass, not in
+  the original list.
+- **A refused zone delete said "Zone deleted." (DELETE-WARN-01).** A 200 with a `warning`
+  (deleted in PanelDNS, the DNS server refused, the nightly purge retries) now shows the
+  warning.
+- The import view's zone preselect (`selected_zone_id`) was never set; it is now.
+
+### Changed
+
+- The server form, language string and README ask for the scopes the module uses:
+  `sub_clients:read/write`, `zones:read/write`, `records:read/write`. The token format is
+  `<id>|pdns_…`, not `dnsm_…`.
+- Terminate: PanelDNS 3.106.1+ deletes the sub-client's zones with it (Panel Sync zones go
+  back to the org); the README says so. The module's call is unchanged.
+
+### Tested
+
+A standalone script with Blesta stubbed and the HTTP layer replaced by a `PanelDnsApi`
+subclass (not committed): **28 passed**. It covers paging (3 pages, exactly one page, no
+`meta`, the page bound, an error mid-way), `effective` versus `nameservers`, the consent
+fields, the import field, cap and ownership check, the quota keys, the zone-delete warning
+and that flash messages reach the view. `php -l` on every changed file. **Still not run on a
+live Blesta install.**
+
 ## [3.2.1] — 2026-11-18
 
 ### Fixed — the module could not load on Blesta

@@ -10,8 +10,8 @@ the client area — giving clients the same experience as the WHMCS and HostBill
 
 **Blesta version:** 5.x  
 **PHP version:** 8.0–8.2  
-**PanelDNS:** 3.104.1 or later recommended (see [Account linking](#account-linking)); the module works with any version exposing the `/api/v1` sub-client endpoints  
-**Status:** 3.2.1 is the first version that loads on Blesta. Earlier versions failed at class load (see the CHANGELOG). It has been checked against Blesta's module template and a stock module, but **not yet on a live Blesta install**, so smoke-test it before selling it.
+**PanelDNS:** 3.104.1 or later recommended (see [Account linking](#account-linking)); checked against the 3.152.0 API. The nameserver cards use `effective` from `GET /api/v1/org/nameservers`, which 3.152.0 added; an older server's configured nameservers are shown instead  
+**Status:** 3.2.1 is the first version that loads on Blesta. Earlier versions failed at class load (see the CHANGELOG). 3.2.2 fixes zone import, consent stamping, the quota pre-flight, paging and client-area messages. It has been checked against Blesta's module template, a stock module and a stubbed test, but **not yet on a live Blesta install**, so smoke-test it before selling it.
 
 ---
 
@@ -22,18 +22,18 @@ the client area — giving clients the same experience as the WHMCS and HostBill
 | Provision | Creates a sub-client — `POST /api/v1/sub-clients` |
 | Suspend | Suspends the sub-client — `PATCH /api/v1/sub-clients/{id}` `{status: "suspended"}` |
 | Unsuspend | Reactivates — `PATCH /api/v1/sub-clients/{id}` `{status: "active"}` |
-| Terminate | Deletes the sub-client — `DELETE /api/v1/sub-clients/{id}` |
+| Terminate | Deletes the sub-client — `DELETE /api/v1/sub-clients/{id}`. PanelDNS 3.106.1+ deletes the sub-client's zones with it; Panel Sync zones are not deleted from DNS but go back to the org |
 | Change package | Updates zone/record limits — `PATCH /api/v1/sub-clients/{id}` |
 | Grace period | Optional termination grace period; final DELETE fires on expiry via cron |
 | Welcome email | SSOlogin link + nameservers sent to client on first provision; resendable from admin |
-| GDPR consent | Legal version stamped at sub-client creation |
+| GDPR consent | Consent recorded at sub-client creation (`terms_acknowledged` + `terms_version` from `GET /api/v1/legal-version`) |
 | No account reuse | Provisioning always creates a **new** sub-client; it never attaches an existing one by email or by an ID in the order input |
 | Admin link existing | Admin-only, per-service action to attach an existing sub-client by its PanelDNS ID (see [Account linking](#account-linking)) |
 | Drift sync | Daily cron task reconciles Blesta service status with upstream |
 | Grace expiry | Daily cron task finalises deletions after grace period ends |
-| **Zone list** | Client sees all their DNS zones; create, delete, export |
+| **Zone list** | Client sees all their DNS zones (every page, up to 5,000); create, delete, export. A delete PanelDNS reports with a `warning` (the DNS server refused) shows that warning |
 | **Zone create** | Form with full name validation (253-char, strict regex, no `..`) |
-| **Zone import** | Import BIND zone text additively into an existing zone (512 KB cap) |
+| **Zone import** | Import BIND zone text into an existing zone (51,200-character cap, PanelDNS's limit). Depending on the zone's DNS server, records missing from the file may be replaced |
 | **Zone export** | Download BIND zone file directly |
 | **Record manager** | Full record CRUD — inline edit, delete, add; 13 record types |
 | **DNSSEC** | Enable/disable per zone; DS records shown |
@@ -42,7 +42,7 @@ the client area — giving clients the same experience as the WHMCS and HostBill
 | **CSRF protection** | Per-service token, rotated on every successful mutation |
 | **Rate limiting** | 60 req/min per sub-client via session sliding window |
 | **Ownership checks** | Every zone/record action verifies `sub_client_id` matches — no ID guessing |
-| Admin zone list | Admin tab shows first 20 zones with status badges |
+| Admin zone list | Admin tab shows the first page of zones (50) with status badges |
 | Admin re-sync | Admin button to refresh sub-client details |
 | Admin resend welcome | Resend the SSO welcome email from admin tab |
 
@@ -101,8 +101,11 @@ the client area — giving clients the same experience as the WHMCS and HostBill
 
 1. Log in to your PanelDNS reseller dashboard.
 2. Go to **Settings → API Tokens → Create Token**.
-3. Enable the **`sub_clients:read`** and **`sub_clients:write`** scopes.
-4. Copy the token (shown only once — starts with `dnsm_`).
+3. Enable the **`sub_clients:read`**, **`sub_clients:write`**, **`zones:read`**, **`zones:write`**,
+   **`records:read`** and **`records:write`** scopes. Provisioning needs the sub-client scopes;
+   the client-area zone and record manager needs the zone and record scopes.
+4. Copy the token (shown only once). It looks like `123|pdns_…`: the token id, a `|`, then
+   the secret. Paste all of it.
 5. Paste it into the Blesta Server form's **API Token** field.
 
 The token is encrypted at rest by Blesta's module field storage.
@@ -143,23 +146,23 @@ All under `/api/v1` (Bearer token auth):
 | Method | Endpoint | Used by |
 |---|---|---|
 | GET | `/api/v1/licence-status` | Credential validation on server save |
-| GET | `/api/v1/legal-version` | GDPR consent stamp at creation |
+| GET | `/api/v1/legal-version` | Terms version sent as `terms_version` (with `terms_acknowledged`) at creation |
 | POST | `/api/v1/sub-clients` | `addService` |
 | GET | `/api/v1/sub-clients/{id}` | Drift sync; admin "Link sub-client" verification |
 | PATCH | `/api/v1/sub-clients/{id}` | `suspendService`, `unsuspendService`, `changeServicePackage` |
 | DELETE | `/api/v1/sub-clients/{id}` | `cancelService` (and grace expiry cron) |
 | GET | `/api/v1/sub-clients/{id}/summary` | Client tab + admin tab |
 | POST | `/api/v1/sub-clients/{id}/sso-token` | SSO "Open Full Portal" button + welcome email |
-| GET | `/api/v1/org/nameservers` | Nameservers shown in client area |
-| GET | `/api/v1/zones` | Zone list in client area and admin tab |
+| GET | `/api/v1/org/nameservers` | Nameservers shown in client area, service notes and welcome email (`effective`, else `nameservers`) |
+| GET | `/api/v1/zones` | Zone list in client area (all pages; fixed 50 per page) and admin tab |
 | POST | `/api/v1/zones` | Zone create |
 | DELETE | `/api/v1/zones/{id}` | Zone delete |
-| GET | `/api/v1/zones/{id}/records` | Record list |
+| GET | `/api/v1/zones/{id}/records` | Record list (all pages, 500 per page) |
 | POST | `/api/v1/zones/{id}/records` | Record create |
 | PATCH  | `/api/v1/zones/{id}/records/{rid}` | Record update |
 | DELETE | `/api/v1/zones/{id}/records/{rid}` | Record delete |
 | GET | `/api/v1/zones/{id}/export` | Zone export (BIND) |
-| POST | `/api/v1/zones/{id}/import` | Zone import (BIND) |
+| POST | `/api/v1/zones/{id}/import` | Zone import (BIND), body `{zone_file}` |
 | GET | `/api/v1/zones/{id}/dnssec` | DNSSEC status |
 | POST | `/api/v1/zones/{id}/dnssec` | DNSSEC toggle |
 
@@ -205,7 +208,7 @@ components/modules/paneldns/
 - **Rate limiting**: 60 requests/minute per sub-client (session-based sliding window). Clients exceeding this see a generic error; no API calls are made.
 - **Ownership enforcement**: zone and record actions resolve the zone's `sub_client_id` from the API and compare it to the authenticated sub-client before any mutation — a client cannot act on another client's zones by guessing an ID.
 - **Record type allowlist**: only A, AAAA, CNAME, MX, TXT= NS, SRV, CAA, PTR, TLSA, SSHFP, HTTPS, NAPTR are accepted server-side, regardless of what the client POSTs.
-- **Input caps**: zone names ≤ 253 chars, record names ≤ 253 chars, record content ≤ 4096 chars, BIND import ≤ 512 KB.
+- **Input caps**: zone names ≤ 253 chars, record names ≤ 253 chars, record content ≤ 4096 chars, BIND import ≤ 51,200 characters.
 
 ### Account linking
 
