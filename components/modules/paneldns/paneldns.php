@@ -751,11 +751,16 @@ class Paneldns extends Module
 
         // RATE-01: check rate limit before any work.
         if ($this->rateLimit($id)) {
-            return $this->h('<p class="alert alert-danger">Rate limit exceeded. Please wait before making more requests.</p>');
+            // Fixed markup, nothing to escape (h() here printed the tags as text).
+            return '<p class="alert alert-danger">Rate limit exceeded. Please wait before making more requests.</p>';
         }
 
-        $pdnsView   = $_GET['pdns']            ?? null;
-        $pdnsAction = $_POST['paneldns_action'] ?? null;
+        // FORM-FIELD-01 (3.2.3): every client-area form posts `pdns_action` (as the admin tab
+        // posts `pdns_admin_action`). This read `paneldns_action`, so no form ever reached
+        // its handler: every create, delete, import, record change and DNSSEC toggle just
+        // re-rendered the page.
+        $pdnsView   = $_GET['pdns']        ?? null;
+        $pdnsAction = $_POST['pdns_action'] ?? null;
 
         // POST dispatch — all mutations.
         if ($pdnsAction !== null) {
@@ -1001,7 +1006,9 @@ class Paneldns extends Module
 
     private function doZoneCreate($api, int $subClientId, int $serviceId): string
     {
-        $name = trim((string) ($_POST['name'] ?? ''));
+        // FORM-FIELD-01: zone_create.pdt's field is `zone_name`; this read `name`, so even a
+        // dispatched create was refused as an empty name.
+        $name = trim((string) ($_POST['zone_name'] ?? ''));
 
         $nameError = $this->validateZoneName($name);
         if ($nameError !== null) {
@@ -1266,7 +1273,7 @@ class Paneldns extends Module
     /**
      * DNSSEC-01: enable or disable DNSSEC signing on a zone.
      *
-     * POST paneldns_action=do-dnssec-toggle with zone_id + enable (1|0).
+     * POST pdns_action=do-dnssec-toggle with zone_id + enable (1|0).
      */
     private function doDnssecToggle($api, int $subClientId, int $serviceId): string
     {
