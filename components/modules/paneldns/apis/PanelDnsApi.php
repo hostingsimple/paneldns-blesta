@@ -3,8 +3,9 @@
  * PanelDnsApi — cURL wrapper for the PanelDNS Reseller API (/api/v1).
  *
  * Used by the Blesta provisioning module to drive sub-client lifecycle.
- * Authenticates with a reseller Bearer token (dnsm_* format) from the
- * reseller's Settings → API Tokens page.
+ * Authenticates with a reseller Bearer token (`<id>|pdns_…`, a Sanctum personal access
+ * token) from the reseller's Settings → API Tokens page. Scopes: sub_clients:read/write,
+ * zones:read/write, records:read/write.
  *
  * Security:
  *   - Bearer token never logged (redacted to [REDACTED] in all payloads)

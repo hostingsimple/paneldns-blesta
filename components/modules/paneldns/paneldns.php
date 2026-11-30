@@ -9,7 +9,7 @@
  * When a Blesta client orders a product, a sub-client is created under the
  * reseller's PanelDNS organisation. The reseller's Blesta admin installs this
  * module and connects it with an API token from Settings → API Tokens in their
- * PanelDNS dashboard (scopes: sub_clients:read + sub_clients:write).
+ * PanelDNS dashboard (scopes: sub_clients:read/write, zones:read/write, records:read/write).
  *
  * Lifecycle mapping:
  *   addService()           → POST /api/v1/sub-clients

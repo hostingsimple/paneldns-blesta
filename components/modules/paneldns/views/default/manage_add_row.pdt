@@ -40,10 +40,13 @@ $vars = $vars ?? [];
                class="form-control"
                value=""
                autocomplete="new-password"
-               placeholder="dnsm_..." />
+               placeholder="123|pdns_..." />
         <small class="form-text text-muted">
             Found at <strong>PanelDNS → Settings → API Tokens</strong>.
-            Generate a token with <code>sub_clients:read</code> and <code>sub_clients:write</code> scopes.
+            Generate a token with the <code>sub_clients:read</code>, <code>sub_clients:write</code>,
+            <code>zones:read</code>, <code>zones:write</code>, <code>records:read</code> and
+            <code>records:write</code> scopes (the client-area DNS manager needs the zone and
+            record scopes).
             Stored encrypted. Validated on save by calling the PanelDNS API.
         </small>
     </div>
