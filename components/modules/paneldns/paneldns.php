@@ -2249,8 +2249,18 @@ class Paneldns extends Module
     // Internal helpers
     // =========================================================================
 
+    /**
+     * @internal test seam: when set, called with the module row instead of building a real
+     * client, so the cron tasks can be exercised without HTTP. Never set in production.
+     * @var null|\Closure(object): PanelDnsApi
+     */
+    public static $apiFactory = null;
+
     private function makeApiFromRow($row): PanelDnsApi
     {
+        if (self::$apiFactory !== null) {
+            return (self::$apiFactory)($row);
+        }
         return $this->makeApi(
             rtrim($row->meta->base_url  ?? '', '/'),
             $row->meta->api_token ?? '',
