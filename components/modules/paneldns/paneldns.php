@@ -1423,6 +1423,8 @@ class Paneldns extends Module
         $this->view->set('link_success', $linkSuccess);
         $this->view->set('admin_url', $adminUrl);
         $this->view->set('zones', $zones);
+        // DRIFT-404-01: the date drift sync last could not find the sub-client, or ''.
+        $this->view->set('drift_not_found', (string) $this->getServiceField($service, self::NOT_FOUND_FIELD));
         return $this->view->fetch();
     }
 
@@ -1665,11 +1667,29 @@ class Paneldns extends Module
     }
 
     /**
+     * DRIFT-404-01: a server whose sub-client lookups include at least this many 404s, and
+     * more 404s than other answers, is treated as a token/org mistake, not as deleted
+     * sub-clients. Same threshold as paneldns-whmcs and paneldns-reseller-whmcs.
+     */
+    public const MASS_NOT_FOUND_MIN = 3;
+
+    /** DRIFT-404-01: service field set (to the date) on a service whose sub-client was not found. */
+    public const NOT_FOUND_FIELD = 'drift_not_found';
+
+    /**
      * Drift sync cron task.
      *
      * Iterates all active/suspended PanelDNS services, fetches their upstream
      * sub-client status, and stamps Blesta services accordingly.
      * Capped at 100 services per run to avoid PHP timeouts.
+     *
+     * DRIFT-404-01 (3.2.3), as the WHMCS modules: a 404 never cancels the Blesta service.
+     * Up to 3.2.2 every 404 set the service `canceled`, so a wrong API token (another org's
+     * token on the server row) cancelled every service on that server in one run. Now a 404
+     * is logged and the service gets the `drift_not_found` field (shown on the admin tab);
+     * when 404s are most of a server's answers (MASS_NOT_FOUND_MIN), or the server answers
+     * 401/403, that server's services are left alone for the run and one log line names it.
+     * A 429 stops the run; the next one carries on.
      */
     public function paneldnsDriftSync(array $run_settings): void
     {
@@ -1678,7 +1698,9 @@ class Paneldns extends Module
         $processed  = 0;
         $driftFixed = 0;
         $errors     = 0;
+        $flagged    = 0;
         $limit      = 100;
+        $notes      = [];
 
         $moduleRows = $this->allModuleRows();
         if (empty($moduleRows)) {
@@ -1687,6 +1709,11 @@ class Paneldns extends Module
 
         foreach ($moduleRows as $row) {
             if ($processed >= $limit) break;
+
+            $rowId    = (int) ($row->id ?? 0);
+            $answered = 0;
+            $notFound = [];
+            $stopped  = null; // 'auth' | 'not_found' | 'rate_limited'
 
             try {
                 $api      = $this->makeApiFromRow($row);
@@ -1702,13 +1729,30 @@ class Paneldns extends Module
                     }
 
                     try {
-                        $resp = $api->getSubClient((int) $subClientId);
+                        $resp   = $api->getSubClient((int) $subClientId);
+                        $status = (int) ($resp['status'] ?? 0);
 
-                        if (!$resp['ok'] && $resp['status'] === 404) {
-                            // Sub-client deleted upstream — cancel the Blesta service.
-                            $this->updateServiceStatus($svc->id, 'canceled');
-                            $driftFixed++;
+                        if (!$resp['ok'] && $status === 429) {
+                            $stopped = 'rate_limited';
+                            break;
+                        }
+                        if (!$resp['ok'] && in_array($status, [401, 403], true)) {
+                            // A refused token refuses every lookup: stop calling this server.
+                            $stopped = 'auth';
+                            break;
+                        }
+                        if (!$resp['ok'] && $status === 404) {
+                            // DRIFT-404-01: never cancel; flagged below once the run shows
+                            // the 404s are the exception on this server.
+                            $answered++;
+                            $notFound[] = [$svc, (int) $subClientId];
+                            if (count($notFound) >= self::MASS_NOT_FOUND_MIN && count($notFound) === $answered) {
+                                $processed++;
+                                $stopped = 'not_found';
+                                break;
+                            }
                         } elseif ($resp['ok']) {
+                            $answered++;
                             $upstreamStatus = $resp['data']['status'] ?? 'unknown';
                             $blestaStatus   = $svc->status ?? '';
 
@@ -1719,6 +1763,13 @@ class Paneldns extends Module
                                 $this->updateServiceStatus($svc->id, 'active');
                                 $driftFixed++;
                             }
+
+                            // Found again (e.g. the ID was corrected): clear an old flag.
+                            if ((string) $this->getServiceField($svc, self::NOT_FOUND_FIELD) !== '') {
+                                $this->storeServiceField($svc, self::NOT_FOUND_FIELD, '');
+                            }
+                        } else {
+                            $errors++; // transient; the next run retries
                         }
                     } catch (Throwable $e) {
                         $errors++;
@@ -1729,14 +1780,54 @@ class Paneldns extends Module
             } catch (Throwable $e) {
                 $errors++;
             }
+
+            if ($stopped === 'auth') {
+                $notes[] = "server row #{$rowId}: PanelDNS refused the API token (HTTP 401/403); no service was changed."
+                    . " Check the server's API token.";
+                continue;
+            }
+
+            if ($notFound !== []) {
+                if (self::looksLikeWrongOrg(count($notFound), $answered, $stopped === 'not_found')) {
+                    $notes[] = 'server row #' . $rowId . ': ' . count($notFound) . " of {$answered} sub-clients looked up"
+                        . ' were not found in PanelDNS. No service was changed or flagged: check that the'
+                        . " server's API token belongs to the right PanelDNS organisation.";
+                } else {
+                    foreach ($notFound as [$svc, $scId]) {
+                        $notes[] = "sub-client {$scId} of service #" . (int) $svc->id . ' was not found in PanelDNS (HTTP 404).'
+                            . ' The service was not changed. If the sub-client was deleted in PanelDNS on purpose,'
+                            . ' cancel the service in Blesta; otherwise check its sub-client ID.';
+                        if ((string) $this->getServiceField($svc, self::NOT_FOUND_FIELD) === ''
+                            && $this->storeServiceField($svc, self::NOT_FOUND_FIELD, date('Y-m-d'))) {
+                            $flagged++;
+                        }
+                    }
+                }
+            }
+
+            if ($stopped === 'rate_limited') {
+                $notes[] = 'drift sync stopped early: PanelDNS rate limit (HTTP 429); the next run carries on.';
+                break;
+            }
         }
 
         $this->log(
             'paneldns_drift_sync',
-            serialize(['processed' => $processed, 'drift_fixed' => $driftFixed, 'errors' => $errors]),
+            serialize(['processed' => $processed, 'drift_fixed' => $driftFixed, 'flagged' => $flagged,
+                       'errors' => $errors, 'notes' => $notes]),
             'output',
             true
         );
+    }
+
+    /**
+     * DRIFT-404-01: are these 404s a token/org mistake rather than deleted sub-clients?
+     * Same rule as the WHMCS modules' DriftSync::looksLikeWrongOrg().
+     */
+    public static function looksLikeWrongOrg(int $notFound, int $answered, bool $stoppedEarly): bool
+    {
+        if ($stoppedEarly) return true;
+        return $notFound >= self::MASS_NOT_FOUND_MIN && $notFound * 2 > $answered;
     }
 
     /**

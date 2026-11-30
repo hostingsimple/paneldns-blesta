@@ -29,7 +29,7 @@ the client area — giving clients the same experience as the WHMCS and HostBill
 | GDPR consent | Consent recorded at sub-client creation (`terms_acknowledged` + `terms_version` from `GET /api/v1/legal-version`) |
 | No account reuse | Provisioning always creates a **new** sub-client; it never attaches an existing one by email or by an ID in the order input |
 | Admin link existing | Admin-only, per-service action to attach an existing sub-client by its PanelDNS ID (see [Account linking](#account-linking)) |
-| Drift sync | Daily cron task reconciles Blesta service status with upstream |
+| Drift sync | Daily cron task reconciles Blesta service status with upstream; a 404 flags the service for review, never cancels it |
 | Grace expiry | Daily cron task finalises deletions after grace period ends |
 | **Zone list** | Client sees all their DNS zones (every page, up to 5,000); create, delete, export. A delete PanelDNS reports with a `warning` (the DNS server refused) shows that warning |
 | **Zone create** | Form with full name validation (253-char, strict regex, no `..`) |
@@ -129,7 +129,12 @@ The module registers two cron tasks. Blesta's cron must be running:
 The drift sync:
 - Fetches upstream sub-client status for every active/suspended PanelDNS service.
 - Stamps the Blesta service `suspended` if the sub-client is suspended upstream.
-- Stamps the Blesta service `canceled` if the sub-client has been deleted upstream (404).
+- Never cancels a service because PanelDNS answered 404. The 404 is logged and the service is
+  flagged for review (a warning on its PanelDNS admin tab); cancel it yourself if the
+  sub-client was deleted on purpose. When most of a server's lookups are 404s (3 or more), or
+  PanelDNS refuses the token (401/403), the token probably belongs to another organisation:
+  that server's services are left alone for the run and the module log says so.
+- Stops for the run on a 429 (rate limit); the next run carries on.
 - Processes up to 100 services per run.
 
 The grace expiry:
