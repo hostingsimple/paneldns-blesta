@@ -30,7 +30,8 @@
  * email or by any value from $vars — billing systems do not verify client emails, and
  * $vars on an order carries the customer's own form input.
  *
- * @version 3.2.3
+ * The release version is config.json's "version" (UA-VERSION-01); it is not repeated here.
+ *
  * @link    https://paneldns.com
  */
 

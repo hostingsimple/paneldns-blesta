@@ -4,6 +4,36 @@ All notable changes are documented here. Follows [Keep a Changelog](https://keep
 
 ---
 
+## [3.2.4] — 2026-12-15
+
+### Fixed
+
+- **The User-Agent's version was typed in by hand (UA-VERSION-01).** Every API call sent
+  `User-Agent: paneldns-blesta/3.2.3`, a literal in `PanelDnsApi.php` that each release had
+  to remember to bump. PanelDNS 3.178.2+ records which integration an org uses from this
+  header. `PanelDnsApi::userAgent()` now reads the version from `config.json`, the file Blesta
+  reads the module's version from, so it cannot go stale. It sends `paneldns-blesta/3.2.4`.
+  The `paneldns-blesta/` prefix PanelDNS matches is unchanged.
+- The `@version` tag in `paneldns.php`'s header, a second copy of the version, is gone.
+  `config.json` is the only place to bump.
+
+### Tested
+
+New `tests/user-agent-test.php`, committed. It is standalone: no Composer and no Blesta, and
+it runs with `php tests/user-agent-test.php`. The release ZIP leaves it out. It checks 7
+things:
+- `config.json` declares a version
+- `userAgent()` is `paneldns-blesta/<that version>`
+- the headers `request()` sends carry it
+- PanelDNS's `#^paneldns-blesta/#i` pattern matches it
+- `PanelDnsApi.php` has no literal version
+- `request()` takes its headers from `requestHeaders()`
+- the top CHANGELOG entry equals `config.json`
+
+All 7 pass. `php -l` passes on the changed files. **Still not run on a live Blesta install.**
+
+---
+
 ## [3.2.3] — 2026-11-30
 
 ### Fixed
