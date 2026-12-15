@@ -258,14 +258,37 @@ class PanelDnsApi
 
     // ── Internals ─────────────────────────────────────────────────────────────
 
+    /**
+     * UA-VERSION-01 (3.2.4): `paneldns-blesta/<version>`, the version read from the module's
+     * config.json, which Blesta itself reads (loadConfig()). Up to 3.2.3 it was a literal
+     * that had to be bumped by hand. PanelDNS (3.178.2+) names the integration an org uses
+     * from the `paneldns-blesta/` prefix; an unreadable config.json still sends it.
+     */
+    public static function userAgent(): string
+    {
+        static $userAgent = null;
+        if ($userAgent === null) {
+            $config  = json_decode((string) @file_get_contents(dirname(__DIR__) . '/config.json'), true);
+            $version = is_array($config) ? (string) ($config['version'] ?? '') : '';
+            $userAgent = 'paneldns-blesta/' . (preg_match('/^\d+\.\d+\.\d+$/', $version) === 1 ? $version : 'unknown');
+        }
+        return $userAgent;
+    }
+
+    /** The headers request() sends. */
+    private function requestHeaders(): array
+    {
+        return [
+            'Accept: application/json',
+            'Authorization: Bearer ' . $this->apiToken,
+            'User-Agent: ' . self::userAgent(),
+        ];
+    }
+
     private function request(string $method, string $url, ?array $body = null): array
     {
         $ch      = curl_init();
-        $headers = [
-            'Accept: application/json',
-            'Authorization: Bearer ' . $this->apiToken,
-            'User-Agent: paneldns-blesta/3.2.3',
-        ];
+        $headers = $this->requestHeaders();
 
         $opts = [
             CURLOPT_RETURNTRANSFER => true,
