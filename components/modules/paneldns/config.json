@@ -1,11 +1,50 @@
 {
-    "name": "PanelDNS",
-    "description": "Provisioning module for PanelDNS — sell DNS sub-client accounts via the /api/v1 reseller API. Includes full embedded DNS zone and record manager in the client area.",
     "version": "3.2.4",
+    "name": "paneldns.name",
+    "description": "paneldns.description",
     "authors": [
         {
             "name": "HostingSimple",
             "url": "https://paneldns.com"
         }
-    ]
+    ],
+    "icon": "bi bi-globe",
+    "logo": {
+        "light": "views/default/images/logo.svg",
+        "dark": "views/default/images/logo-dark.svg"
+    },
+    "package": {
+        "name_key": "sub_client_email"
+    },
+    "service": {
+        "name_key": "sub_client_email"
+    },
+    "module": {
+        "row": "paneldns.module_row",
+        "rows": "paneldns.module_rows",
+        "group": "paneldns.module_group",
+        "row_key": "name"
+    },
+    "email_tags": {
+        "module": [
+            "ns1_hostname",
+            "ns2_hostname",
+            "ns3_hostname",
+            "ns4_hostname",
+            "soa_email"
+        ],
+        "package": [
+            "zone_limit",
+            "max_records",
+            "ns1_hostname",
+            "ns2_hostname",
+            "ns3_hostname",
+            "ns4_hostname",
+            "soa_email"
+        ],
+        "service": [
+            "sub_client_email",
+            "nameservers"
+        ]
+    }
 }

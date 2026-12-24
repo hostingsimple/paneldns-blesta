@@ -7,33 +7,53 @@
  * token) from the reseller's Settings → API Tokens page. Scopes: sub_clients:read/write,
  * zones:read/write, records:read/write.
  *
- * Security:
- *   - Bearer token never logged (redacted to [REDACTED] in all payloads)
- *   - CURLOPT_IPRESOLVE_V4 forces IPv4 — SSRF guard (no IPv6 rebinding)
- *   - Private IP check on resolved primary_ip after each call
- *   - HTTP warning logged when base_url is plaintext http://
+ * Security (API-GUARD-01, 3.3.0):
+ *   - HTTPS only: any other base URL is refused and nothing is sent.
+ *   - The server's certificate is always checked.
+ *   - The host is resolved and every address checked BEFORE the request, and the request is
+ *     pinned to a checked address, so the token only ever goes to a public address.
+ *   - The log holds no token, no sign-in link and no response body beyond an error's own
+ *     fields (see logCall()).
  */
 class PanelDnsApi
 {
     private string $baseUrl;
     private string $apiToken;
-    private bool   $tlsVerify;
     private int    $timeout        = 15;
     private int    $connectTimeout = 5;
 
-    /** Reference to the parent Module instance for $this->log() calls. */
+    /** The parent Module, which receives log entries through logApiCall(). */
     private ?object $module;
 
-    public function __construct(string $baseUrl, string $apiToken, bool $tlsVerify = true, ?object $module = null)
-    {
-        $this->baseUrl  = rtrim($baseUrl, '/');
-        $this->apiToken = $apiToken;
-        $this->tlsVerify = $tlsVerify;
-        $this->module   = $module;
+    /**
+     * `reason` values for a request that was never sent. Callers use them to say what is
+     * wrong with the server's address; they never reach a customer.
+     */
+    public const REASON_NOT_HTTPS   = 'not_https';
+    public const REASON_UNRESOLVED  = 'host_not_found';
+    public const REASON_NOT_PUBLIC  = 'address_not_public';
+    /** `reason` for a request that was sent but got no HTTP answer. */
+    public const REASON_UNREACHABLE = 'unreachable';
 
-        if (str_starts_with($this->baseUrl, 'http://')) {
-            $this->log('WARNING', $this->baseUrl, [], 'API calls over plaintext HTTP — Bearer token transmitted unencrypted', '');
-        }
+    public function __construct(string $baseUrl, string $apiToken, ?object $module = null)
+    {
+        $this->baseUrl  = rtrim(trim($baseUrl), '/');
+        $this->apiToken = trim($apiToken);
+        $this->module   = $module;
+    }
+
+    /**
+     * API-GUARD-01: an https:// URL with a host and nothing that could smuggle in another
+     * destination (user info, a query or a fragment).
+     */
+    public static function isHttpsUrl(string $url): bool
+    {
+        $parts = parse_url(trim($url));
+        return is_array($parts)
+            && strtolower((string) ($parts['scheme'] ?? '')) === 'https'
+            && (string) ($parts['host'] ?? '') !== ''
+            && !isset($parts['user']) && !isset($parts['pass'])
+            && !isset($parts['query']) && !isset($parts['fragment']);
     }
 
     // ── Credential check ──────────────────────────────────────────────────────
@@ -44,12 +64,22 @@ class PanelDnsApi
         return $this->get('/api/v1/licence-status');
     }
 
+    /**
+     * GET /api/v1/token — describes the token in use: scopes, days left, whether it is
+     * restricted, and the default DNS server. An older PanelDNS has no such endpoint and
+     * answers 404; callers then skip the check (TOKEN-CHECK-01).
+     */
+    public function getToken(): array
+    {
+        return $this->get('/api/v1/token');
+    }
+
     // ── Sub-client methods ────────────────────────────────────────────────────
 
     /**
      * POST /api/v1/sub-clients — create a sub-client under this reseller's org.
      *
-     * @param array $data {name, email, password?, zone_limit?, max_records?}
+     * @param array $data {name, email, zone_limit?, max_records?, terms_acknowledged?, terms_version?}
      */
     public function createSubClient(array $data): array
     {
@@ -174,9 +204,8 @@ class PanelDnsApi
             }
 
             // A list body is a JSON array; anything else (an object) is not a page of rows.
-            // (No array_is_list(): the module supports PHP 8.0.)
             $data = $resp['data'];
-            $rows = is_array($data) && array_keys($data) === array_keys(array_values($data)) ? $data : [];
+            $rows = is_array($data) && array_is_list($data) ? $data : [];
             foreach ($rows as $row) {
                 if (is_array($row)) {
                     $items[] = $row;
@@ -287,8 +316,15 @@ class PanelDnsApi
 
     private function request(string $method, string $url, ?array $body = null): array
     {
-        $ch      = curl_init();
+        $method  = strtoupper($method);
         $headers = $this->requestHeaders();
+
+        // API-GUARD-01: the address is checked before anything, the token included, is sent.
+        $target = $this->checkedTarget();
+        if ($target['refused'] !== null) {
+            $this->logCall($method, $url, $body, ['status' => 0, 'raw' => '', 'error' => 'not sent: ' . $target['refused']]);
+            return $this->failure($target['refused']);
+        }
 
         $opts = [
             CURLOPT_RETURNTRANSFER => true,
@@ -297,39 +333,30 @@ class PanelDnsApi
             CURLOPT_CONNECTTIMEOUT => $this->connectTimeout,
             CURLOPT_TIMEOUT        => $this->timeout,
             CURLOPT_IPRESOLVE      => CURL_IPRESOLVE_V4,
-            CURLOPT_SSL_VERIFYPEER => $this->tlsVerify ? 1 : 0,
-            CURLOPT_SSL_VERIFYHOST => $this->tlsVerify ? 2 : 0,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS,
+            CURLOPT_SSL_VERIFYPEER => 1,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_RESOLVE        => [$target['pin']],
             CURLOPT_URL            => $url,
-            CURLOPT_CUSTOMREQUEST  => strtoupper($method),
+            CURLOPT_CUSTOMREQUEST  => $method,
         ];
 
         if ($body !== null) {
-            $opts[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_SLASHES);
+            $opts[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
             $headers[] = 'Content-Type: application/json';
         }
         $opts[CURLOPT_HTTPHEADER] = $headers;
 
-        curl_setopt_array($ch, $opts);
-        $raw       = curl_exec($ch);
-        $status    = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $primaryIp = (string) curl_getinfo($ch, CURLINFO_PRIMARY_IP);
-        $curlErr   = curl_error($ch);
-        // PHP8-CURL-01: the handle is intentionally left to be freed by refcount. The
-        // explicit close has had no effect since PHP 8.0 and is deprecated in PHP 8.5,
-        // where it emits a deprecation notice on EVERY API call. WHMCS 8.7, HostBill and
-        // Blesta 5 all require PHP 8, so no supported platform still needs it.
+        $answer = $this->send($opts);
+        $this->logCall($method, $url, $body, $answer);
 
-        $this->log($method, $url, $body, $status, $raw, $curlErr);
-
-        if ($curlErr) {
-            return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'cURL error: ' . $curlErr];
+        if ($answer['error'] !== '') {
+            return $this->failure(self::REASON_UNREACHABLE);
         }
 
-        if ($primaryIp !== '' && self::isPrivateIp($primaryIp)) {
-            return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'SSRF guard: target resolved to a private IP'];
-        }
-
-        $decoded = json_decode((string) ($raw ?: 'null'), true);
+        $raw     = $answer['raw'];
+        $status  = $answer['status'];
+        $decoded = json_decode($raw !== '' ? $raw : 'null', true);
         $decoded = is_array($decoded) ? $decoded : null;
         $ok      = $status >= 200 && $status < 300;
 
@@ -341,6 +368,14 @@ class PanelDnsApi
             $error = $decoded['error']
                 ?? ($status === 422 && isset($decoded['message']) ? (string) $decoded['message'] : null)
                 ?? "HTTP {$status}";
+            $error = is_string($error) ? $error : "HTTP {$status}";
+        }
+
+        // ZONE-WARN-01: a 2xx can carry `warning` (a string: the DNS server refused a delete,
+        // or the zone is on no DNS server) and `warnings` (a list: template records refused).
+        $warnings = [];
+        if ($ok && is_array($decoded['warnings'] ?? null)) {
+            $warnings = array_values(array_filter($decoded['warnings'], 'is_string'));
         }
 
         return [
@@ -349,48 +384,148 @@ class PanelDnsApi
             'data'     => $decoded !== null ? ($decoded['data'] ?? $decoded) : null,
             'error'    => $error,
             // Machine-readable failure reason (e.g. owner_email_exists, sso_refused_platform_admin).
-            'reason'   => $ok ? null : (isset($decoded['reason']) ? (string) $decoded['reason'] : null),
+            'reason'   => $ok ? null : (isset($decoded['reason']) && is_scalar($decoded['reason']) ? (string) $decoded['reason'] : null),
             'errors'   => $ok ? null : (isset($decoded['errors']) && is_array($decoded['errors']) ? $decoded['errors'] : null),
             // DELETE-WARN-01: a 200 delete can carry a `warning` (the DNS server refused).
             'warning'  => $ok && isset($decoded['warning']) && is_string($decoded['warning']) ? $decoded['warning'] : null,
+            'warnings' => $warnings,
             // PAGE-01: list endpoints carry {page, per_page, total} here; getAllPages() reads it.
             'meta'     => isset($decoded['meta']) && is_array($decoded['meta']) ? $decoded['meta'] : null,
             'raw_body' => $raw,
         ];
     }
 
+    /** The response array of a request that was not sent, or got no answer. */
+    private function failure(string $reason): array
+    {
+        return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'PanelDNS could not be reached',
+                'reason' => $reason, 'errors' => null, 'warning' => null, 'warnings' => [], 'meta' => null, 'raw_body' => ''];
+    }
+
     /**
-     * Log the API call via the parent module's log() method.
-     * The Bearer token is never included in any logged payload.
+     * Run one cURL request. Protected so a test can answer without a network.
+     *
+     * @return array{raw: string, status: int, error: string}
      */
-    private function log(
-        string $method,
-        string $url,
-        ?array $body,
-        int    $status   = 0,
-        ?string $rawResp = null,
-        ?string $curlErr = null
-    ): void {
-        if ($this->module === null || !method_exists($this->module, 'log')) {
+    protected function send(array $opts): array
+    {
+        $ch = curl_init();
+        curl_setopt_array($ch, $opts);
+        $raw = curl_exec($ch);
+        // PHP8-CURL-01: the handle is left to be freed by refcount. The explicit close has had
+        // no effect since PHP 8.0 and is deprecated in PHP 8.5.
+        return [
+            'raw'    => is_string($raw) ? $raw : '',
+            'status' => (int) curl_getinfo($ch, CURLINFO_HTTP_CODE),
+            'error'  => curl_error($ch),
+        ];
+    }
+
+    /**
+     * The IPv4 addresses of a host. Protected so a test can answer without DNS.
+     *
+     * @return string[]
+     */
+    protected function resolveHost(string $host): array
+    {
+        $ips = @gethostbynamel($host);
+        return is_array($ips) ? $ips : [];
+    }
+
+    /**
+     * API-GUARD-01: resolve the server's host and check every address before a request.
+     * `pin` is a CURLOPT_RESOLVE entry, so cURL connects to the checked address and does not
+     * look the name up a second time.
+     *
+     * @return array{refused: ?string, pin: string}
+     */
+    private function checkedTarget(): array
+    {
+        if (!self::isHttpsUrl($this->baseUrl)) {
+            return ['refused' => self::REASON_NOT_HTTPS, 'pin' => ''];
+        }
+
+        $host = (string) parse_url($this->baseUrl, PHP_URL_HOST);
+        $port = (int) (parse_url($this->baseUrl, PHP_URL_PORT) ?: 443);
+        $ips  = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? [$host] : $this->resolveHost($host);
+
+        if ($ips === []) {
+            return ['refused' => self::REASON_UNRESOLVED, 'pin' => ''];
+        }
+        foreach ($ips as $ip) {
+            if (self::isPrivateIp((string) $ip)) {
+                return ['refused' => self::REASON_NOT_PUBLIC, 'pin' => ''];
+            }
+        }
+
+        return ['refused' => null, 'pin' => "{$host}:{$port}:{$ips[0]}"];
+    }
+
+    /**
+     * Write the call to Blesta's module log.
+     *
+     * MODULE-LOG-01 (3.3.0): Module::log() is protected, so it can only be called from inside
+     * the module; the module's public logApiCall() passes the entry on.
+     * https://github.com/blesta/extension-dev-kit/blob/HEAD/reference/modules/create.md (13)
+     *
+     * LOG-SAFE-01 (3.3.0): a success logs its status and the id it returned, nothing else: a
+     * response can hold a sign-in link or a customer's details. A failure logs its own
+     * error fields. The token is removed from every part of the entry.
+     *
+     * @param array{raw: string, status: int, error: string} $answer
+     */
+    private function logCall(string $method, string $url, ?array $body, array $answer): void
+    {
+        if ($this->module === null || !method_exists($this->module, 'logApiCall')) {
             return;
         }
 
-        $safeUrl  = $this->redactUrl($url);
-        $safeBody = $this->redactBody($body ?? []);
+        $status  = $answer['status'];
+        $success = $answer['error'] === '' && $status >= 200 && $status < 300;
+        $label   = (string) parse_url($url, PHP_URL_HOST) . '|' . $method . ' '
+            . (string) preg_replace('#^https?://[^/]*#i', '', $this->redactUrl($url));
 
-        $response = [
-            'status'     => $status,
-            'body'       => substr((string) ($rawResp ?? ''), 0, 2048),
-            'curl_error' => $curlErr,
-        ];
+        $decoded = json_decode($answer['raw'], true);
+        $decoded = is_array($decoded) ? $decoded : [];
+        $output  = ['status' => $status];
+        if ($answer['error'] !== '') {
+            $output['connection'] = $answer['error'];
+        }
+        if ($success) {
+            if (is_array($decoded['data'] ?? null) && is_scalar($decoded['data']['id'] ?? null)) {
+                $output['id'] = $decoded['data']['id'];
+            }
+            foreach (['warning', 'warnings'] as $key) {
+                if (!empty($decoded[$key])) {
+                    $output[$key] = $decoded[$key];
+                }
+            }
+        } else {
+            foreach (['error', 'message', 'reason', 'code', 'errors'] as $key) {
+                if (isset($decoded[$key])) {
+                    $output[$key] = $decoded[$key];
+                }
+            }
+        }
 
-        $this->module->log($safeUrl, serialize($safeBody), 'input', true);
-        $this->module->log($safeUrl, serialize($response),  'output', $status >= 200 && $status < 300);
+        $this->module->logApiCall($label, $this->logText($this->redactBody($body ?? [])), 'input', true);
+        $this->module->logApiCall($label, $this->logText($this->redactBody($output)), 'output', $success);
+    }
+
+    /** One log entry's text: capped, and with the token removed wherever it turned up. */
+    private function logText(array $data): string
+    {
+        $text = (string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        if ($this->apiToken !== '') {
+            $secret = str_contains($this->apiToken, '|') ? substr((string) strstr($this->apiToken, '|'), 1) : '';
+            $text   = str_replace(array_filter([$this->apiToken, $secret]), '[REDACTED]', $text);
+        }
+        return mb_strcut($text, 0, 2048, 'UTF-8');
     }
 
     private function redactUrl(string $url): string
     {
-        return preg_replace(
+        return (string) preg_replace(
             '/([?&])(token|key|password|secret|api_key)=([^&]*)/i',
             '$1$2=[REDACTED]',
             $url
@@ -399,20 +534,22 @@ class PanelDnsApi
 
     private function redactBody(array $payload): array
     {
-        $copy = $payload;
-        foreach (['password', 'api_key', 'token', 'secret', 'authorization', 'api_token'] as $field) {
-            if (isset($copy[$field])) {
-                $copy[$field] = '[REDACTED]';
-            }
-        }
-        foreach ($copy as $k => $v) {
-            if (is_array($v)) {
-                $copy[$k] = $this->redactBody($v);
+        $copy = [];
+        foreach ($payload as $k => $v) {
+            $key = strtolower((string) $k);
+            if (in_array($key, ['password', 'api_key', 'token', 'secret', 'authorization', 'api_token', 'login_url'], true)
+                && !is_array($v)) {
+                $copy[$k] = '[REDACTED]';
+            } elseif ($key === 'zone_file' && is_string($v)) {
+                $copy[$k] = '[' . strlen($v) . ' bytes]';
+            } else {
+                $copy[$k] = is_array($v) ? $this->redactBody($v) : $v;
             }
         }
         return $copy;
     }
 
+    /** True for anything but a public IPv4 address (IANA special-purpose registry). */
     private static function isPrivateIp(string $ip): bool
     {
         $long = ip2long($ip);
@@ -420,13 +557,20 @@ class PanelDnsApi
             return true;
         }
         foreach ([
-            ['10.0.0.0',    8],
-            ['172.16.0.0',  12],
-            ['192.168.0.0', 16],
-            ['127.0.0.0',   8],
-            ['169.254.0.0', 16],
-            ['0.0.0.0',     8],
-            ['100.64.0.0',  10],
+            ['0.0.0.0',      8],
+            ['10.0.0.0',     8],
+            ['100.64.0.0',   10],
+            ['127.0.0.0',    8],
+            ['169.254.0.0',  16],
+            ['172.16.0.0',   12],
+            ['192.0.0.0',    24],
+            ['192.0.2.0',    24],
+            ['192.168.0.0',  16],
+            ['198.18.0.0',   15],
+            ['198.51.100.0', 24],
+            ['203.0.113.0',  24],
+            ['224.0.0.0',    4],
+            ['240.0.0.0',    4],
         ] as [$subnet, $bits]) {
             $mask = -1 << (32 - $bits);
             if (($long & $mask) === (ip2long($subnet) & $mask)) {

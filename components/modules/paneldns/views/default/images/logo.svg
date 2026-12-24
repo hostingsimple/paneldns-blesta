@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 148 36" fill="none">
+  <!-- Indigo badge -->
+  <rect x="0" y="4" width="28" height="28" rx="6" fill="#4f46e5"/>
+  <!-- Globe icon: Lucide Globe scaled to 20×20, positioned at (4,8) -->
+  <g transform="translate(4,8) scale(0.8333)" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="12" cy="12" r="10"/>
+    <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+  </g>
+  <!-- Wordmark — dark for light backgrounds -->
+  <text x="36" y="25" font-family="Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="17" font-weight="600" letter-spacing="-0.3" fill="#0f172a">PanelDNS</text>
+</svg>

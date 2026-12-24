@@ -1,50 +1,85 @@
 <?php
 /**
- * manage_module.pdt — lists all configured PanelDNS servers.
- * Variables: $module (module object with rows), $vars
+ * manage_module.pdt — the module's settings page: servers and server groups.
+ *
+ *   $module  (object) {id, name, rows, groups}
+ *   $notices (array)  server ID => what staff should know about its API token
+ *
+ * Markup after https://github.com/blesta/module-cyberpanel (manage.pdt).
  */
+$moduleId = (int) ($module->id ?? 0);
+$base     = $this->base_uri . 'settings/company/modules/';
+$sections = [
+    'rows'   => ['title' => 'servers', 'items' => (array) ($module->rows ?? []), 'empty' => 'no_servers', 'column' => 'col_base_url',
+                 'edit' => 'editrow', 'delete' => 'deleterow', 'field' => 'row_id', 'confirm' => 'confirm_delete_row'],
+    'groups' => ['title' => 'groups', 'items' => (array) ($module->groups ?? []), 'empty' => 'no_groups', 'column' => 'col_servers',
+                 'edit' => 'editgroup', 'delete' => 'deletegroup', 'field' => 'group_id', 'confirm' => 'confirm_delete_group'],
+];
+
+$tabs = [];
+foreach ($sections as $key => $section) {
+    $tabs[] = [
+        'name'       => $this->_('paneldns.manage.' . $section['title'], true),
+        'current'    => $key === 'rows',
+        'attributes' => ['class' => $key, 'href' => '#tab_' . $key, 'id' => $key . '_tab', 'data-bs-toggle' => 'tab', 'role' => 'tab'],
+    ];
+}
+
+$this->Widget->clear();
+$this->Widget->setLinkButtons([
+    ['name' => $this->_('paneldns.manage.add_row', true), 'attributes' => ['href' => $base . 'addrow/' . $moduleId]],
+    ['name' => $this->_('paneldns.manage.add_group', true), 'attributes' => ['href' => $base . 'addgroup/' . $moduleId]],
+]);
+$this->Widget->setTabs($tabs);
+$this->Widget->setBodyWrapper(false);
+$this->Widget->create(
+    $this->_('AdminCompanyModules.manage.boxtitle_manage', true, $this->Html->safe($module->name ?? '')),
+    ['id' => 'manage_paneldns']
+);
 ?>
-<div class="paneldns-module-manage">
-    <p>
-        Configure one entry per PanelDNS installation. Each entry represents a single
-        PanelDNS server identified by its base URL and platform API key.
-    </p>
-
-    <?php if (!empty($module->rows)) { ?>
-    <table class="table table-striped">
-        <thead>
-            <tr>
-                <th>Name</th>
-                <th>Base URL</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <?php foreach ($module->rows as $row) { ?>
-            <tr>
-                <td><?php echo $this->Html->safe($row->meta->name ?? ''); ?></td>
-                <td><?php echo $this->Html->safe($row->meta->base_url ?? ''); ?></td>
-                <td>
-                    <a href="<?php echo $this->Html->safe($this->base_uri . 'settings/company/modules/editrow/' . $module->id . '/' . $row->id . '/'); ?>"
-                       class="btn btn-default btn-sm">
-                        <?php echo $this->_('AppController.action_edit'); ?>
-                    </a>
-                    <a href="<?php echo $this->Html->safe($this->base_uri . 'settings/company/modules/deleterow/' . $module->id . '/' . $row->id . '/'); ?>"
-                       class="btn btn-danger btn-sm confirm-dialog"
-                       data-confirm="<?php echo $this->Html->safe($this->_('AppController.modal.confirm_delete')); ?>">
-                        <?php echo $this->_('AppController.action_delete'); ?>
-                    </a>
-                </td>
-            </tr>
-            <?php } ?>
-        </tbody>
-    </table>
-    <?php } else { ?>
-    <p class="text-muted"><em>No PanelDNS servers configured yet. Add one below.</em></p>
+<div class="tab-content">
+    <?php foreach ($sections as $key => $section) { ?>
+    <div class="tab-pane fade<?php echo $key === 'rows' ? ' show active' : ''; ?>" id="tab_<?php echo $key; ?>" role="tabpanel">
+        <?php if ($section['items'] === []) { ?>
+        <div class="card-body text-center text-muted py-5"><?php echo $this->Html->safe($this->_('paneldns.manage.' . $section['empty'], true)); ?></div>
+        <?php } else { ?>
+        <div class="table-responsive">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <?php foreach (['col_name', $section['column'], 'col_options'] as $column) { ?>
+                        <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.manage.' . $column, true)); ?></th>
+                        <?php } ?>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($section['items'] as $item) { ?>
+                    <tr>
+                        <td><?php echo $this->Html->safe($key === 'rows' ? ($item->meta->name ?? '') : ($item->name ?? '')); ?></td>
+                        <td class="text-break"><?php echo $this->Html->safe($key === 'rows' ? ($item->meta->base_url ?? '') : count((array) ($item->rows ?? []))); ?></td>
+                        <td>
+                            <a class="btn btn-sm btn-outline-secondary" href="<?php echo $this->Html->safe($base . $section['edit'] . '/' . $moduleId . '/' . (int) $item->id . '/'); ?>"><?php echo $this->Html->safe($this->_('paneldns.manage.edit', true)); ?></a>
+                            <?php
+                            $this->Form->create($base . $section['delete'] . '/', ['class' => 'd-inline']);
+                            $this->Form->fieldHidden('id', $moduleId);
+                            $this->Form->fieldHidden($section['field'], (int) $item->id);
+                            ?>
+                            <button type="button" class="btn btn-sm btn-outline-danger modal-confirm-delete"
+                                data-confirm-message="<?php echo $this->Html->safe($this->_('paneldns.manage.' . $section['confirm'], true)); ?>"><?php echo $this->Html->safe($this->_('paneldns.manage.delete', true)); ?></button>
+                            <?php $this->Form->end(); ?>
+                        </td>
+                    </tr>
+                    <?php foreach ($key === 'rows' ? ($notices[(int) $item->id] ?? []) : [] as $notice) { ?>
+                    <tr>
+                        <td colspan="3"><div class="alert alert-warning mb-0" role="alert"><?php echo $this->Html->safe($notice); ?></div></td>
+                    </tr>
+                    <?php } ?>
+                    <?php } ?>
+                </tbody>
+            </table>
+        </div>
+        <?php } ?>
+    </div>
     <?php } ?>
-
-    <a href="<?php echo $this->Html->safe($this->base_uri . 'settings/company/modules/addrow/' . $module->id . '/'); ?>"
-       class="btn btn-primary">
-        Add PanelDNS Server
-    </a>
 </div>
+<?php $this->Widget->end(); ?>
