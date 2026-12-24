@@ -28,6 +28,7 @@ $files = static function (string $dir): array {
 };
 
 $module  = 'components/modules/paneldns';
+$plugin  = 'plugins/paneldns_domains';
 $version = (string) json_decode((string) file_get_contents("{$root}/{$module}/config.json"), true)['version'];
 
 // A release: the tag is the version (v3.3.0, or v3.3.0-rc1 before it).
@@ -47,8 +48,13 @@ $check('the build step needs nothing else from the workflow', !str_contains($scr
 $work = sys_get_temp_dir() . '/paneldns-zip-' . bin2hex(random_bytes(4));
 mkdir($work);
 try {
-    // Only what a checkout has: the module and the two documents.
-    foreach (array_merge(['README.md', 'CHANGELOG.md'], array_map(static fn ($f) => "{$module}/{$f}", $files("{$root}/{$module}"))) as $file) {
+    // Only what a checkout has: the module, the plugin and the two documents.
+    $expected = ['CHANGELOG.md', 'README.md'];
+    foreach ([$module, $plugin] as $dir) {
+        array_push($expected, ...array_map(static fn ($f) => "{$dir}/{$f}", $files("{$root}/{$dir}")));
+    }
+    sort($expected);
+    foreach ($expected as $file) {
         @mkdir(dirname("{$work}/{$file}"), 0777, true);
         copy("{$root}/{$file}", "{$work}/{$file}");
     }
@@ -70,9 +76,7 @@ try {
             }
         }
         sort($entries);
-        $expected = array_merge(['CHANGELOG.md', 'README.md'], array_map(static fn ($f) => "{$module}/{$f}", $files("{$root}/{$module}")));
-        sort($expected);
-        $check('it holds every module file at its install path, the two documents and nothing else', $entries === $expected,
+        $check('it holds every module and plugin file at its install path, the two documents and nothing else', $entries === $expected,
             'missing: ' . implode(', ', array_diff($expected, $entries)) . '; extra: ' . implode(', ', array_diff($entries, $expected)));
 
         $config = json_decode((string) $zip->getFromName("{$module}/config.json"), true);
@@ -84,8 +88,10 @@ try {
         foreach (array_unique($views[1]) as $view) {
             $needed[] = "views/default/{$view}.pdt";
         }
-        $missing = array_filter($needed, static fn ($file) => $zip->locateName("{$module}/{$file}") === false);
-        $check(count($needed) . ' files the module loads are in it', $missing === [] && count($views[1]) > 5, implode(', ', $missing));
+        $needed = array_map(static fn ($file) => "{$module}/{$file}", $needed);
+        array_push($needed, "{$plugin}/paneldns_domains_plugin.php", "{$plugin}/config.json", "{$plugin}/language/en_us/paneldns_domains_plugin.php");
+        $missing = array_filter($needed, static fn ($file) => $zip->locateName($file) === false);
+        $check(count($needed) . ' files Blesta and the module load are in it', $missing === [] && count($views[1]) > 5, implode(', ', $missing));
         $zip->close();
     }
 } finally {

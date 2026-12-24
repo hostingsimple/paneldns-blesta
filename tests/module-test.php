@@ -26,6 +26,10 @@ require __DIR__ . '/support/blesta.php';
 require __DIR__ . '/support/fakes.php';
 require PANELDNS_MODULE_DIR . '/paneldns.php';
 
+// The companion plugin, from the same copy when that has one.
+define('PANELDNS_PLUGIN_DIR', getenv('PANELDNS_PLUGIN_DIR') ?: dirname(__DIR__) . '/plugins/paneldns_domains');
+require PANELDNS_PLUGIN_DIR . '/paneldns_domains_plugin.php';
+
 /** The module, with the two methods that end a request replaced. */
 final class TestModule extends Paneldns
 {

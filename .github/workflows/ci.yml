@@ -40,7 +40,7 @@ jobs:
         shell: bash
         # Anything but "No syntax errors" fails, a deprecation included.
         run: |
-          find components tests \( -name '*.php' -o -name '*.pdt' \) -print0 \
+          find components plugins tests \( -name '*.php' -o -name '*.pdt' \) -print0 \
             | xargs -0 -n1 php -d display_errors=1 -d error_reporting=-1 -l | tee lint.txt
           ! grep -v '^No syntax errors detected in ' lint.txt
 
