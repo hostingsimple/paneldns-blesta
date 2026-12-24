@@ -1,0 +1,88 @@
+{
+    "id": 1,
+    "name": "PanelDNS Options",
+    "description": "Extra zones and records on top of a PanelDNS package's limits. Set your prices before you add this group to a package.",
+    "hidden": 0,
+    "hide_options": 0,
+    "options": [
+        {
+            "id": 1,
+            "label": "Extra zones",
+            "name": "extra_zones",
+            "description": "Zones added to the package's zone limit",
+            "type": "quantity",
+            "addable": 1,
+            "editable": 1,
+            "hidden": 0,
+            "disable_pricing": 0,
+            "hide_on_invoice": 0,
+            "values": [
+                {
+                    "id": 1,
+                    "name": "Extra zones",
+                    "value": null,
+                    "default": 0,
+                    "status": "active",
+                    "order": 0,
+                    "min": 0,
+                    "max": 100,
+                    "step": 1,
+                    "image": null,
+                    "pricing": [
+                        {
+                            "id": 1,
+                            "term": 1,
+                            "period": "month",
+                            "price": "0.0000",
+                            "price_renews": "0.0000",
+                            "price_transfer": null,
+                            "setup_fee": "0.0000",
+                            "cancel_fee": "0.0000",
+                            "currency": "USD"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "id": 2,
+            "label": "Extra records per zone",
+            "name": "extra_records",
+            "description": "Records added to the package's record limit for each zone",
+            "type": "quantity",
+            "addable": 1,
+            "editable": 1,
+            "hidden": 0,
+            "disable_pricing": 0,
+            "hide_on_invoice": 0,
+            "values": [
+                {
+                    "id": 2,
+                    "name": "Extra records per zone",
+                    "value": null,
+                    "default": 0,
+                    "status": "active",
+                    "order": 0,
+                    "min": 0,
+                    "max": 1000,
+                    "step": 100,
+                    "image": null,
+                    "pricing": [
+                        {
+                            "id": 2,
+                            "term": 1,
+                            "period": "month",
+                            "price": "0.0000",
+                            "price_renews": "0.0000",
+                            "price_transfer": null,
+                            "setup_fee": "0.0000",
+                            "cancel_fee": "0.0000",
+                            "currency": "USD"
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "condition_sets": []
+}

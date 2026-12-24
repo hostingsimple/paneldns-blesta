@@ -1,141 +1,69 @@
-﻿<?php
+<?php
 /**
- * zones.pdt — Client area DNS zones list page (?pdns=zones).
+ * zones.pdt — client area, DNS tab: zone list (?pdns=zones).
  *
- * Variables:
- *   $zones          (array)  — [{id, name, status, …}] (ZoneApiResource; it has no record count)
- *   $flash_messages (array)  — [{type:'success'|'error', msg:'...'}]
- *   $csrf     (string) — CSRF token
- *   $sub_client_id  (int)    — PanelDNS sub-client ID
- *   $zone_limit     (int)    — max zones allowed (0 = unlimited)
- *   $zones_used     (int)    — number of zones currently in use
+ *   $zones      (array)  [{id, name, state}]
+ *   $zone_limit (int)    0 = no limit to show
+ *   $error      (string) set when the zones could not be loaded; the list is then not shown
+ *   plus $tab, $tab_url, $flash_messages and $csrf (see client_header.pdt)
  */
+include __DIR__ . '/client_header.pdt';
 ?>
-<div class="paneldns-zones" style="max-width:1000px; margin:24px auto;">
+<h4><?php echo $this->Html->safe($this->_('paneldns.dns.zones_heading', true)); ?></h4>
 
-    <!-- Nav tabs -->
-    <div style="display:flex; gap:2px; border-bottom:1px solid #d1d5db; margin-bottom:18px; flex-wrap:wrap;">
-        <a href="?" style="padding:10px 16px; text-decoration:none; color:#374151; font-weight:500; border:1px solid transparent; border-bottom:none; border-radius:6px 6px 0 0; font-size:14px;">
-            Overview
-        </a>
-        <a href="?pdns=zones" style="padding:10px 16px; text-decoration:none; background:#fff; border:1px solid #d1d5db; border-bottom:none; border-radius:6px 6px 0 0; font-size:14px; color:#0891b2; font-weight:600; position:relative; top:1px;">
-            DNS Zones
-        </a>
-        <a href="?pdns=zone-create" style="padding:10px 16px; text-decoration:none; color:#374151; font-weight:500; border:1px solid transparent; border-bottom:none; border-radius:6px 6px 0 0; font-size:14px;">
-            Add Zone
-        </a>
-        <a href="?pdns=zone-import" style="padding:10px 16px; text-decoration:none; color:#374151; font-weight:500; border:1px solid transparent; border-bottom:none; border-radius:6px 6px 0 0; font-size:14px;">
-            Import (BIND)
-        </a>
-    </div>
-
-    <?php
-    // Flash messages
-    if (!empty($flash_messages)) {
-        foreach ($flash_messages as $fm) {
-            $fmType = ['success' => 'success', 'warning' => 'warning'][$fm['type'] ?? 'error'] ?? 'danger';
-            echo '<div class="alert alert-' . $fmType . '">'
-                . htmlspecialchars($fm['msg'] ?? '', ENT_QUOTES, 'UTF-8')
-                . '</div>';
-        }
-    }
-    ?>
-
-    <div class="panel panel-default">
-        <div class="panel-body" style="padding:20px;">
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
-                <div>
-                    <h2 style="margin:0 0 4px; font-size:18px; color:#111827;">Your DNS Zones</h2>
-                    <div style="font-size:12.5px; color:#6b7280;">
-                        <?php
-                        echo htmlspecialchars((string) $zones_used, ENT_QUOTES, 'UTF-8');
-                        if (!empty($zone_limit) && (int) $zone_limit > 0) {
-                            echo ' of ' . htmlspecialchars((string) $zone_limit, ENT_QUOTES, 'UTF-8') . ' zones used';
-                        } else {
-                            echo ' zone' . ((int) $zones_used !== 1 ? 's' : '');
-                        }
-                        ?>
-                    </div>
-                </div>
-                <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <a href="?pdns=zone-import"
-                       style="padding:7px 14px; color:#374151; text-decoration:none; border:1px solid #d1d5db; border-radius:6px; font-size:13px; font-weight:500;">
-                        Import (BIND)
-                    </a>
-                    <a href="?pdns=zone-create"
-                       style="background:#0891b2; color:#fff; padding:7px 14px; border-radius:6px; text-decoration:none; font-weight:600; font-size:13px;">
-                        + Add Zone
-                    </a>
-                </div>
-            </div>
-
-            <?php if (empty($zones)) { ?>
-            <div style="text-align:center; padding:40px 0; color:#9ca3af; font-size:14px;">
-                No zones yet.
-                <a href="?pdns=zone-create" style="color:#0891b2;">Add your first zone</a>
-                or
-                <a href="?pdns=zone-import" style="color:#0891b2;">import from a BIND file</a>.
-            </div>
-            <?php } else { ?>
-            <table style="width:100%; border-collapse:collapse; font-size:14px;">
-                <thead>
-                    <tr style="border-bottom:1px solid #e5e7eb; background:#f9fafb;">
-                        <th style="text-align:left; padding:10px 12px; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:#6b7280;">Zone</th>
-                        <th style="text-align:left; padding:10px 12px; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:#6b7280;">Status</th>
-                        <th style="padding:10px 12px;"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                <?php foreach ($zones as $zone) {
-                    $zoneId     = (int) ($zone['id'] ?? 0);
-                    $zoneName   = $zone['name']         ?? '';
-                    $zoneStatus = $zone['status']        ?? 'unknown';
-                    $isActive   = ($zoneStatus === 'active');
-                ?>
-                <tr style="border-bottom:1px solid #f3f4f6;">
-                    <td style="padding:12px;">
-                        <a href="?pdns=records&amp;zone_id=<?php echo $zoneId; ?>"
-                           style="color:#0891b2; text-decoration:none; font-weight:600; font-family:monospace;">
-                            <?php echo htmlspecialchars($zoneName, ENT_QUOTES, 'UTF-8'); ?>
-                        </a>
-                    </td>
-                    <td style="padding:12px;">
-                        <?php if ($isActive) { ?>
-                        <span style="display:inline-block; padding:2px 8px; border-radius:10px; background:#dcfce7; color:#15803d; font-size:11px; font-weight:600;">active</span>
-                        <?php } else { ?>
-                        <span style="display:inline-block; padding:2px 8px; border-radius:10px; background:#f3f4f6; color:#6b7280; font-size:11px; font-weight:600;">
-                            <?php echo htmlspecialchars($zoneStatus, ENT_QUOTES, 'UTF-8'); ?>
-                        </span>
-                        <?php } ?>
-                    </td>
-                    <td style="padding:12px; text-align:right; white-space:nowrap;">
-                        <a href="?pdns=records&amp;zone_id=<?php echo $zoneId; ?>"
-                           style="color:#0891b2; text-decoration:none; font-size:13px; font-weight:500; margin-right:8px;">
-                            Manage
-                        </a>
-                        <a href="?pdns=zone-export&amp;zone_id=<?php echo $zoneId; ?>"
-                           style="color:#6b7280; text-decoration:none; font-size:13px; font-weight:500; margin-right:8px;"
-                           title="Download BIND zone file">
-                            Export
-                        </a>
-                        <!-- Delete zone form -->
-                        <form method="POST" action="" style="display:inline;"
-                              onsubmit="return confirm(<?php echo htmlspecialchars(Paneldns::jsString('Delete the entire zone ' . $zoneName . '? This cannot be undone.'), ENT_QUOTES, 'UTF-8'); ?>);">
-                            <input type="hidden" name="pdns_action" value="do-zone-delete">
-                            <input type="hidden" name="csrf"        value="<?php echo htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8'); ?>">
-                            <input type="hidden" name="zone_id"     value="<?php echo $zoneId; ?>">
-                            <button type="submit"
-                                    style="background:none; border:none; color:#dc2626; font-size:13px; cursor:pointer; font-weight:500; padding:0;">
-                                Delete
-                            </button>
-                        </form>
-                    </td>
-                </tr>
+<?php if ($error !== null) { ?>
+<div class="alert alert-danger" role="alert"><?php echo $this->Html->safe($error); ?></div>
+<?php } elseif ($zones === []) { ?>
+<p><?php echo $this->Html->safe($this->_('paneldns.dns.zones_empty', true)); ?></p>
+<a class="btn btn-primary" href="<?php echo $this->Html->safe($tab_url . '?pdns=zone-create'); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.nav_zone_create', true)); ?></a>
+<?php } else { ?>
+<p><?php echo $this->Html->safe($zone_limit > 0
+    ? $this->_('paneldns.dns.zones_count_of', true, count($zones), $zone_limit)
+    : $this->_('paneldns.dns.zones_count', true, count($zones))); ?></p>
+<div class="table-responsive">
+    <table class="table">
+        <thead>
+            <tr>
+                <?php foreach (['name', 'status', 'actions'] as $column) { ?>
+                <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.dns.zones_col_' . $column, true)); ?></th>
                 <?php } ?>
-                </tbody>
-            </table>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($zones as $zone) {
+                $id     = (int) ($zone['id'] ?? 0);
+                $name   = (string) ($zone['name'] ?? '');
+                $colour = ['active' => 'success', 'not_live' => 'warning'][$zone['state']] ?? 'secondary';
+            ?>
+            <tr>
+                <td class="text-break"><a href="<?php echo $this->Html->safe($tab_url . '?pdns=records&zone_id=' . $id); ?>"><?php echo $this->Html->safe($name); ?></a></td>
+                <td><span class="badge badge-<?php echo $colour; ?> bg-<?php echo $colour; ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.state_' . $zone['state'], true)); ?></span></td>
+                <td>
+                    <a class="btn btn-light btn-sm mb-1" href="<?php echo $this->Html->safe($tab_url . '?pdns=records&zone_id=' . $id); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_manage_button', true)); ?></a>
+                    <a class="btn btn-light btn-sm mb-1" href="<?php echo $this->Html->safe($tab_url . '?pdns=zone-export&zone_id=' . $id); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_export_button', true)); ?></a>
+                    <?php
+                    $this->Form->create($tab_url, ['target' => '_blank', 'class' => 'd-inline']);
+                    $this->Form->fieldHidden('csrf', $csrf);
+                    $this->Form->fieldHidden('pdns_action', 'do-open-portal');
+                    $this->Form->fieldHidden('zone_id', $id);
+                    ?>
+                        <button type="submit" class="btn btn-light btn-sm mb-1" title="<?php echo $this->Html->safe($this->_('paneldns.client_usage.portal_note', true)); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_portal_button', true)); ?></button>
+                    <?php $this->Form->end(); ?>
+                    <?php
+                    $this->Form->create($tab_url, [
+                        'class'    => 'd-inline',
+                        'onsubmit' => 'return confirm(' . Paneldns::jsString($this->_('paneldns.dns.zone_delete_confirm', true, $name)) . ');',
+                    ]);
+                    $this->Form->fieldHidden('csrf', $csrf);
+                    $this->Form->fieldHidden('pdns_action', 'do-zone-delete');
+                    $this->Form->fieldHidden('zone_id', $id);
+                    ?>
+                        <button type="submit" class="btn btn-danger btn-sm mb-1"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_delete_button', true)); ?></button>
+                    <?php $this->Form->end(); ?>
+                </td>
+            </tr>
             <?php } ?>
-        </div>
-    </div>
-
+        </tbody>
+    </table>
 </div>
+<?php } ?>

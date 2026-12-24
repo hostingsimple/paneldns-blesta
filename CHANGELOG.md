@@ -4,6 +4,125 @@ All notable changes are documented here. Follows [Keep a Changelog](https://keep
 
 ---
 
+## [3.3.0] — 2026-12-25
+
+For Blesta 6 and PHP 8.2 or later. **Read "Upgrading" first: existing packages need their options
+saved again and a welcome email.**
+
+### Upgrading from 3.2.x
+
+- Copy the files over the old ones and click **Upgrade** on the module. Servers, tokens and services are kept, and
+  the two daily tasks are added.
+- Open every PanelDNS package, set its limits and grace period, and save it: earlier versions did
+  not store them. Then change existing services to that package again to send the limits.
+- Paste the welcome email from the README into every existing package. The module no longer sends
+  its own.
+- A server's Base URL must start with `https://`.
+- Set a default DNS server in PanelDNS, or a DNS Server ID on the package.
+
+### Fixed
+
+- **Every API call ended in a PHP error (MODULE-LOG-01).** The API client called Blesta's protected
+  `Module::log()` from outside the module, so a server could not even be saved.
+- **Package options were not stored (PACKAGE-SAVE-01).** `addPackage()` and `editPackage()` returned
+  nothing, so every service got the default limits. They return the options now, and check them.
+- **The daily tasks never ran (CRON-REG-01).** They were described but not registered. `install()`,
+  `upgrade()`, `uninstall()` and `cron()` do that now, and the tasks read every service, not one page.
+- **Cancelling with a grace period (CANCEL-SAFE-01, GRACE-SAFE-01).** The service is not cancelled if the sub-client
+  could not be suspended. Restoring a service clears its deletion date. A sub-client is deleted
+  only when its service, read again just before, is still cancelled and due, and no live service
+  uses the same sub-client.
+- **New zones were on no DNS server (ZONE-SERVER-01, NOT-LIVE-01).** They go on the package's DNS server, or
+  PanelDNS's default. A zone that is on none is shown as "not live yet", and staff are told.
+- **Client-area forms use Blesta's form helper (TAB-URL-01, REDIRECT-01)**, which adds Blesta's form token,
+  and post to the tab's own address. A successful action redirects, so reloading repeats nothing;
+  a failed one keeps what was typed.
+- **A page that could not be loaded looked like an empty account.** It says so now.
+- **Customers no longer see the PanelDNS name or its error texts (WHITE-LABEL-01)**, in pages, messages
+  or exported zone files. The details are in the module log.
+- **The portal button (PORTAL-LINK-01)** makes its sign-in link when it is clicked, not with the
+  page, and uses the address PanelDNS gives.
+- **Changes that wait are not called done (APPROVAL-202-01, DNSSEC-PENDING-01):** a change that needs approval, and DNSSEC
+  that is still being turned off. The question before turning DNSSEC off says to remove the DS
+  records first.
+- **Record editor (RECORD-LOCK-01, RECORD-PRIO-01).** Records of other types, and protected or read-only ones, are
+  shown without buttons. A priority can be removed. The TTL range is 60 to 86,400. The question
+  before deleting names the record.
+- **Nameservers (ZONE-NS-01)** are the zone's own, then the package's, the server's and
+  PanelDNS's.
+- **A customer's second DNS service (SERVICE-FIELDS-01).** The order and service forms have a DNS
+  account email. An address in use is explained to staff; an existing sub-client is never attached
+  by email.
+- **Limits and counts:** the record limit is per zone and says so, 0 reads as your plan's limit,
+  and the admin tab gives the real number of zones. Its links open the reseller's own pages.
+- Warnings PanelDNS returns with a new zone are shown.
+
+### Added
+
+- **Token checks (TOKEN-CHECK-01).** With a PanelDNS that offers it, saving a server checks the token's
+  scopes, and staff are warned from 21 days before the token expires. The README covers renewal.
+- **DNS Server ID** on the package.
+- **Configurable options (OPTIONS-01).** `extra_zones` and `extra_records` add to the package's
+  limits, on an order, an upgrade, a downgrade and a package change. Only values that Blesta has for
+  the option count; what a customer types into a text option is ignored. A lower limit deletes
+  nothing. `options.json` has both options, ready to import and price.
+- **Default records (DEFAULT-RECORDS-01).** Up to 20 per package, added to every new zone and
+  checked like a customer's own. If one is refused the zone stays, the customer is told that some
+  are missing, and the module log says which.
+- **Comments on records, for staff (RECORD-NOTE-01),** on the service's PanelDNS tab. Customers never
+  see them in Blesta.
+- **ALIAS records (ALIAS-01)**, which point the domain itself to another host name.
+- **Expiry dates (EXPIRY-01)** of a zone's domain and certificates, where PanelDNS has them.
+- **PanelDNS Domains, a second plugin in the ZIP (DOMAIN-ZONE-01).** It adds a zone when a customer
+  with an active DNS service registers or transfers a domain. It does nothing until it is installed
+  and turned on for a package.
+- **URL redirects (REDIRECT-URL-01)** for customers, with a limit per package. Off by default.
+- **Open in DNS Portal, next to each zone (PORTAL-ZONE-01).** It signs the customer in and opens that
+  zone, after checking that the zone is theirs. It needs PanelDNS 3.245.0; an older one opens the
+  zone list.
+- **Check DS Records (DNSSEC-CHECK-01)** asks the registry whether its DS records match the zone.
+- **A form per record type (RECORD-FORM-01)**, so SRV, CAA, TLSA, SSHFP, HTTPS and NAPTR records are
+  filled in part by part, and **a record search (RECORD-SEARCH-01)**. Both work without JavaScript.
+- **Spanish, French, German and Portuguese**, in the pages, the errors and the welcome email.
+- **A page per server (SETUP-01)**: it checks the server, lists its sub-clients with their
+  services, and creates the sub-clients of services that have none, up to 50 at a time. It never
+  links by email.
+- **DMARC reports (DMARC-01) and query totals (QUERY-TOTALS-01)** for customers. Off by default. The
+  totals are numbers only: visitors' addresses and the names they asked for are never shown.
+- **Labels and logo:** services are named by their account email, servers by their name.
+- **Tests.** `tests/module-test.php` runs the module against stand-ins for Blesta and PanelDNS, and
+  `tests/zip-test.php` builds and checks the release ZIP. They run on every pull request on PHP 8.2
+  to 8.5, and before a release.
+
+### Changed
+
+- **The welcome email is Blesta's own (WELCOME-01).** Edit it on the package. The module gives new
+  packages a neutral text and tags for the nameservers and account email. The old email, its
+  "Send Welcome Email" option and the resend button are gone.
+- **"Auto Create Zone" and "Auto Delete Zone" are gone.** They did nothing.
+- **Connections (API-GUARD-01).** `https://` only, the certificate is always checked, and the
+  address is checked before anything is sent. The stored token is not sent to a changed address.
+- **Module log (LOG-SAFE-01).** Requests and results without tokens, sign-in links, email addresses or
+  zone file text.
+- **Fewer requests (CACHE-01).** The overview, expiry dates, reports and totals are kept in the
+  customer's session for up to five minutes. Any change made in the client area clears them.
+- Every page was rebuilt with Blesta's form helpers and Bootstrap markup, with a label on every
+  field, and fits a 360-pixel screen.
+- The README's installation steps copy the files into Blesta's folders, the way Blesta documents.
+- Requires PHP 8.2 or later. Blesta 5 is no longer supported by Blesta.
+
+### Tested
+
+- `tests/module-test.php`: 116 tests pass on PHP 8.5.6. Undoing the fixes and checks one at a time
+  (127 separate edits) made a test fail every time.
+- `tests/user-agent-test.php`: 7 of 7. `tests/zip-test.php`: 5 of 5.
+- The pages were looked at in Chrome at 360 pixels, and most at 1,100, with Bootstrap 4 and 5.
+- The translations were not checked by native speakers.
+
+**Still not run on a live Blesta install.**
+
+---
+
 ## [3.2.4] — 2026-12-15
 
 ### Fixed

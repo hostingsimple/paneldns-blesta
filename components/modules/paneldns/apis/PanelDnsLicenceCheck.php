@@ -88,7 +88,7 @@ class PanelDnsLicenceCheck
         // immediately stop provisioning.
         if ($cached && ($now - ($cached['fetched_at'] ?? 0)) < self::STALE_HARD_LOCK) {
             $stale           = self::interpret($cached, $now);
-            $stale['reason'] = 'Stale (using cached licence). ' . $stale['reason'];
+            $stale['reason'] = self::text('reason_stale', $stale['reason']);
 
             return $stale;
         }
@@ -113,31 +113,14 @@ class PanelDnsLicenceCheck
     public static function formatErrorBanner(array $result): string
     {
         $sub = $result['sub_status'] ?? 'unknown';
-
-        switch ($sub) {
-            case 'cancelled':
-                $headline  = 'PanelDNS subscription cancelled.';
-                $explainer = 'New provisioning is disabled. Existing customers keep working.';
-                break;
-            case 'past_due':
-                $headline  = 'PanelDNS subscription past due (grace expired).';
-                $explainer = 'The 7-day grace period has expired. Provisioning is paused until payment is settled.';
-                break;
-            case 'free':
-                $headline  = 'No active PanelDNS subscription.';
-                $explainer = 'The Blesta module requires an active PanelDNS subscription.';
-                break;
-            case 'unknown':
-                $headline  = 'Could not verify PanelDNS subscription.';
-                $explainer = $result['reason'] ?? 'Check the PanelDNS hostname and API token on this module row.';
-                break;
-            default:
-                $headline  = 'PanelDNS licence check failed.';
-                $explainer = $result['reason'] ?? '';
-        }
+        [$headline, $explainer] = match ($sub) {
+            'cancelled', 'past_due', 'free' => [self::text($sub), self::text($sub . '_note')],
+            'unknown' => [self::text('unknown'), $result['reason'] ?? self::text('unknown_note')],
+            default   => [self::text('failed'), $result['reason'] ?? ''],
+        };
 
         $expiry = !empty($result['expires_at'])
-            ? 'Subscription expired: ' . $result['expires_at']
+            ? self::text('expired', $result['expires_at'])
             : '';
 
         return implode(' ', array_filter([$headline, $explainer, $expiry]));
@@ -156,7 +139,7 @@ class PanelDnsLicenceCheck
         if (in_array($sub, ['active', 'trialing'], true) && $hasModule) {
             return [
                 'unlocked'   => true,
-                'reason'     => 'Subscription ' . $sub,
+                'reason'     => self::text('reason_status', $sub),
                 'sub_status' => $sub,
                 'expires_at' => $expAt,
             ];
@@ -174,7 +157,7 @@ class PanelDnsLicenceCheck
 
                 return [
                     'unlocked'   => true,
-                    'reason'     => 'Subscription past due (grace: ' . $daysLeft . ' day(s) left)',
+                    'reason'     => self::text('reason_grace', $daysLeft),
                     'sub_status' => $sub,
                     'expires_at' => $expAt,
                 ];
@@ -182,7 +165,7 @@ class PanelDnsLicenceCheck
 
             return [
                 'unlocked'   => false,
-                'reason'     => 'Subscription past due - grace period expired',
+                'reason'     => self::text('past_due'),
                 'sub_status' => $sub,
                 'expires_at' => $expAt,
             ];
@@ -190,7 +173,7 @@ class PanelDnsLicenceCheck
 
         return [
             'unlocked'   => false,
-            'reason'     => 'Subscription status: ' . $sub . ($hasModule ? '' : ' (module not unlocked)'),
+            'reason'     => self::text($hasModule ? 'reason_status' : 'reason_not_unlocked', $sub),
             'sub_status' => $sub,
             'expires_at' => $expAt,
         ];
@@ -209,13 +192,19 @@ class PanelDnsLicenceCheck
 
         if ($status >= 400 && $status < 500) {
             return $error !== ''
-                ? 'PanelDNS refused the licence check (HTTP ' . $status . '): ' . $error
-                : 'PanelDNS refused the licence check (HTTP ' . $status . '). Check the API token.';
+                ? self::text('refused', $status, $error)
+                : self::text('refused_token', $status);
         }
 
         return $error !== ''
-            ? 'Cannot reach PanelDNS to verify licence: ' . $error
-            : 'Cannot reach PanelDNS to verify licence. Please try again later.';
+            ? self::text('unreachable', $error)
+            : self::text('unreachable_later');
+    }
+
+    /** A text of the module's language file, which the module has loaded. */
+    private static function text(string $key, ...$args): string
+    {
+        return Language::_('paneldns.licence.' . $key, true, ...$args);
     }
 
     private static function cachePath(string $key): string

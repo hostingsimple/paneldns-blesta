@@ -1,0 +1,138 @@
+<?php
+/**
+ * redirects.pdt — client area, DNS tab: the URL redirects of one zone (?pdns=redirects&zone_id=N[&edit=N]).
+ *
+ *   $zone      (array)    {id, name}
+ *   $redirects (array)    [{id, hostname, mode, target_url, status_code, enabled}], or null when there can be none
+ *   $limit     (int)      how many a zone can have
+ *   $editing   (array)    the redirect in the form, or null to add one
+ *   $codes     (string[]) the HTTP codes a redirect can answer with
+ *   $max_url   (int)
+ *   $typed     (array)    what was typed when the last attempt failed
+ *   plus $tab, $tab_url, $flash_messages and $csrf (see client_header.pdt)
+ */
+include __DIR__ . '/client_header.pdt';
+
+$zoneId = (int) $zone['id'];
+?>
+<p><a href="<?php echo $this->Html->safe($tab_url . '?pdns=records&zone_id=' . $zoneId); ?>">&larr; <?php echo $this->Html->safe($this->_('paneldns.dns.back_to_zone', true, (string) ($zone['name'] ?? ''))); ?></a></p>
+<h4 class="text-break"><?php echo $this->Html->safe($this->_('paneldns.dns.redirects_heading', true, (string) ($zone['name'] ?? ''))); ?></h4>
+<?php if ($redirects === null) { ?>
+<p><?php echo $this->Html->safe($this->_('paneldns.dns.redirects_unavailable', true)); ?></p>
+<?php
+    return;
+}
+$pageUrl = $tab_url . '?pdns=redirects&zone_id=' . $zoneId;
+$open    = function (string $action, array $attributes = []) use ($tab_url, $csrf, $zoneId): void {
+    $this->Form->create($tab_url, $attributes);
+    $this->Form->fieldHidden('csrf', $csrf);
+    $this->Form->fieldHidden('pdns_action', $action);
+    $this->Form->fieldHidden('zone_id', $zoneId);
+};
+?>
+<p><?php echo $this->Html->safe($this->_('paneldns.dns.redirects_intro', true)); ?></p>
+<p><?php echo $this->Html->safe($this->_('paneldns.dns.redirects_count', true, count($redirects), $limit)); ?></p>
+
+<?php if ($redirects !== []) { ?>
+<div class="table-responsive">
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <?php foreach (['redirects_col_from', 'redirects_col_to', 'records_col_actions'] as $column) { ?>
+                <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.dns.' . $column, true)); ?></th>
+                <?php } ?>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($redirects as $redirect) {
+                $id     = (int) $redirect['id'];
+                $host   = (string) ($redirect['hostname'] ?? '');
+                $target = (string) ($redirect['target_url'] ?? '');
+            ?>
+            <tr>
+                <td class="text-break"><?php echo $this->Html->safe($host); ?><?php if (empty($redirect['enabled'])) { ?>
+                    <small class="text-muted"><?php echo $this->Html->safe($this->_('paneldns.dns.redirect_off', true)); ?></small><?php } ?></td>
+                <?php if (($redirect['mode'] ?? '') !== 'redirect') { ?>
+                <td colspan="2"><small class="text-muted"><?php echo $this->Html->safe($this->_('paneldns.dns.redirect_parked', true)); ?></small></td>
+                <?php } else { ?>
+                <td class="text-break"><?php echo $this->Html->safe($target); ?> <small class="text-muted"><?php echo (int) ($redirect['status_code'] ?? 0); ?></small></td>
+                <td>
+                    <a class="btn btn-light btn-sm mb-1" href="<?php echo $this->Html->safe($pageUrl . '&edit=' . $id . '#pdns-redirect'); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.record_edit_button', true)); ?></a>
+                    <?php
+                    $open('do-redirect-delete', [
+                        'class'    => 'd-inline',
+                        'onsubmit' => 'return confirm(' . Paneldns::jsString($this->_('paneldns.dns.redirect_delete_confirm', true, $host)) . ');',
+                    ]);
+                    $this->Form->fieldHidden('redirect_id', $id);
+                    ?>
+                        <button type="submit" class="btn btn-danger btn-sm mb-1"><?php echo $this->Html->safe($this->_('paneldns.dns.record_delete_button', true)); ?></button>
+                    <?php $this->Form->end(); ?>
+                </td>
+                <?php } ?>
+            </tr>
+            <?php } ?>
+        </tbody>
+    </table>
+</div>
+<?php } ?>
+
+<?php
+if (!$editing && count($redirects) >= $limit) {
+    return;
+}
+$value = static fn (string $key, string $default = ''): string => (string) ($typed[$key] ?? $editing[$key] ?? $default);
+// An unticked box is not in the form that was sent.
+$ticked = static fn (string $key, bool $default): bool => isset($typed['target_url']) ? ($typed[$key] ?? '') === '1' : ($editing !== null ? !empty($editing[$key]) : $default);
+?>
+<h4 class="mt-4" id="pdns-redirect"><?php echo $this->Html->safe($this->_($editing ? 'paneldns.dns.redirect_edit_heading' : 'paneldns.dns.redirect_add_heading', true)); ?></h4>
+<?php
+$open($editing ? 'do-redirect-update' : 'do-redirect-create');
+if ($editing) {
+    $this->Form->fieldHidden('redirect_id', (int) $editing['id']);
+?>
+    <p class="text-break"><?php echo $this->Html->safe($this->_('paneldns.dns.redirect_editing', true, (string) ($editing['hostname'] ?? ''))); ?></p>
+<?php } else { ?>
+    <div class="form-group mb-3">
+        <?php
+        $this->Form->label($this->_('paneldns.dns.redirect_host_label', true), 'pdns_redirect_host');
+        $this->Form->fieldText('host', $value('host', '@'), [
+            'id' => 'pdns_redirect_host', 'class' => 'form-control', 'maxlength' => 253,
+            'autocapitalize' => 'none', 'spellcheck' => 'false', 'aria-describedby' => 'pdns_redirect_host_note',
+        ]);
+        ?>
+        <small class="form-text text-muted" id="pdns_redirect_host_note"><?php echo $this->Html->safe($this->_('paneldns.dns.record_name_note', true)); ?></small>
+    </div>
+<?php } ?>
+    <div class="form-group mb-3">
+        <?php
+        $this->Form->label($this->_('paneldns.dns.redirect_target_label', true), 'pdns_redirect_target');
+        $this->Form->fieldText('target_url', $value('target_url'), [
+            'type' => 'url', 'id' => 'pdns_redirect_target', 'class' => 'form-control', 'maxlength' => $max_url, 'required' => 'required',
+            'aria-describedby' => 'pdns_redirect_target_note',
+        ]);
+        ?>
+        <small class="form-text text-muted" id="pdns_redirect_target_note"><?php echo $this->Html->safe($this->_('paneldns.dns.redirect_target_note', true)); ?></small>
+    </div>
+    <div class="form-group mb-3">
+        <?php
+        $names = [];
+        foreach ($codes as $code) {
+            $names[$code] = $this->_('paneldns.dns.redirect_code_' . $code, true);
+        }
+        $this->Form->label($this->_('paneldns.dns.redirect_code_label', true), 'pdns_redirect_code');
+        $this->Form->fieldSelect('status_code', $names, $value('status_code', '301'), ['id' => 'pdns_redirect_code', 'class' => 'form-control']);
+        ?>
+    </div>
+    <?php foreach (['keep_path' => true, 'keep_query' => true] + ($editing ? ['enabled' => true] : []) as $key => $default) { ?>
+    <div class="form-check mb-2">
+        <?php
+        $this->Form->fieldCheckbox($key, '1', $ticked($key, $default), ['id' => 'pdns_redirect_' . $key, 'class' => 'form-check-input']);
+        $this->Form->label($this->_('paneldns.dns.redirect_' . $key, true), 'pdns_redirect_' . $key, ['class' => 'form-check-label']);
+        ?>
+    </div>
+    <?php } ?>
+    <button type="submit" class="btn btn-primary"><?php echo $this->Html->safe($this->_($editing ? 'paneldns.dns.redirect_save_button' : 'paneldns.dns.redirect_add_button', true)); ?></button>
+    <?php if ($editing) { ?>
+    <a class="btn btn-light" href="<?php echo $this->Html->safe($pageUrl); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.cancel', true)); ?></a>
+    <?php } ?>
+<?php $this->Form->end(); ?>

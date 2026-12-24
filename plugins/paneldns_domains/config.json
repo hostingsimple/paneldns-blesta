@@ -1,0 +1,12 @@
+{
+    "version": "1.0.0",
+    "name": "PaneldnsDomainsPlugin.name",
+    "description": "PaneldnsDomainsPlugin.description",
+    "icon": "bi bi-globe",
+    "authors": [
+        {
+            "name": "HostingSimple",
+            "url": "https://paneldns.com"
+        }
+    ]
+}

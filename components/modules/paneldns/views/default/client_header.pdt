@@ -1,0 +1,26 @@
+<?php
+/**
+ * client_header.pdt — the navigation and messages at the top of every client-area page.
+ * Included by the pages, so it reads their variables:
+ *
+ *   $tab            (string) the current page: overview, zones, zone-create or zone-import
+ *   $tab_url        (string) the address of this service's DNS tab
+ *   $flash_messages (array)  [{type: success|warning|error, msg}], unescaped
+ *
+ * The classes are ones both Bootstrap 4 (Blesta 6.0's client area) and 5 have.
+ */
+?>
+<ul class="nav nav-tabs mb-3">
+    <?php foreach (['overview', 'zones', 'zone-create', 'zone-import'] as $item) { ?>
+    <li class="nav-item">
+        <a class="nav-link<?php echo $tab === $item ? ' active' : ''; ?>"<?php echo $tab === $item ? ' aria-current="page"' : ''; ?>
+           href="<?php echo $this->Html->safe($tab_url . ($item === 'overview' ? '' : '?pdns=' . $item)); ?>"><?php
+            echo $this->Html->safe($this->_('paneldns.dns.nav_' . str_replace('-', '_', $item), true));
+        ?></a>
+    </li>
+    <?php } ?>
+</ul>
+<?php foreach ($flash_messages as $message) {
+    $level = ['success' => 'success', 'warning' => 'warning'][$message['type']] ?? 'danger'; ?>
+<div class="alert alert-<?php echo $level; ?>" role="<?php echo $level === 'success' ? 'status' : 'alert'; ?>"><?php echo $this->Html->safe($message['msg']); ?></div>
+<?php } ?>
