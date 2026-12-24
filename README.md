@@ -23,12 +23,18 @@ zone and record manager in Blesta's client area.
 | Cancel | Deletes the sub-client and its zones, or keeps it suspended for a grace period first |
 | Restore a cancelled service | Makes the sub-client active again and drops its deletion date |
 | Change package | Sends the new zone and record limits |
+| Configurable options | Sell extra zones and records on top of a package (see [Configurable options](#configurable-options)) |
+| Default records | Records every new zone of a package starts with |
 | Second service | A DNS account email on the order and service forms, because PanelDNS allows each address once per reseller |
 | Welcome email | Blesta's own package welcome email, with tags for the nameservers and account email |
 | Consent | The terms version is recorded when the sub-client is created |
-| Client area | Zones (create, delete, import, export), records (13 types), DNSSEC, nameservers, and a button that signs in to your DNS portal |
+| Client area | Zones (create, delete, import, export), records (14 types, with a form for each, and a search), DNSSEC with a check at the registry, expiry dates, nameservers, and a button that signs in to your DNS portal |
+| Extra pages, off by default | URL redirects, DMARC reports and query totals, turned on per package |
+| Zones for new domains | An optional plugin adds a zone when a customer registers a domain (see [PanelDNS Domains plugin](#paneldns-domains-plugin)) |
+| Languages | English, Spanish, French, German and Portuguese |
 | Your brand only | Nothing the customer sees names PanelDNS |
-| Admin tab | Account details, zones, zones that are not live, links into PanelDNS, and linking an existing sub-client by ID |
+| Admin tab | Account details, zones, zones that are not live, comments on records, links into PanelDNS, and linking an existing sub-client by ID |
+| Server page | Checks the server, lists its sub-clients, and sets up services that have none |
 | Token warnings | Staff see when the API token is about to expire, lacks a scope or is refused |
 | Daily status check | Suspends whichever of Blesta and PanelDNS is behind, and logs what staff should look at |
 | Daily grace period task | Deletes the sub-clients of cancelled services when their time is up |
@@ -39,9 +45,10 @@ zone and record manager in Blesta's client area.
 
 1. **Download** the latest `paneldns-blesta-vX.X.X.zip` from the [Releases](https://github.com/hostingsimple/paneldns-blesta/releases) page.
 
-2. **Upload** in Blesta Admin:  
-   `Settings → Modules → Available Modules → Upload Module`  
-   Select the ZIP and click **Install**.
+2. **Copy the files.** Extract the ZIP and copy its `components` and `plugins` folders into the folder
+   Blesta is installed in, so that `components/modules/paneldns` exists there. Then click **Install**
+   next to PanelDNS in Blesta Admin:  
+   `Settings → Company → Modules → Available`
 
 3. **Set a default DNS server in PanelDNS.** Zones your customers create go on it. Without one,
    and without a DNS server ID on the package, a new zone is saved but not live: the customer is
@@ -49,7 +56,7 @@ zone and record manager in Blesta's client area.
    DNS server; enter the ID on the package there.
 
 4. **Add a server** in Blesta Admin:  
-   `Settings → Modules → Installed Modules → PanelDNS → Add Server`
+   `Settings → Company → Modules → Installed → PanelDNS → Manage → Add Server`
 
    | Field | Value |
    |---|---|
@@ -73,6 +80,11 @@ zone and record manager in Blesta's client area.
    | Nameserver 1 to 4 | Optional. Shown to this package's customers instead of the server's |
    | DNS Contact Email | Optional. Only a tag for the welcome email |
    | Grace Period (Days) | Days a cancelled customer's sub-client is kept, suspended, before it is deleted. `0` = delete at once. Up to 365 |
+   | Default Records | Optional. Up to 20, added to every new zone. See [Default records](#default-records) |
+   | URL Redirects per Zone | Redirects customers can add to each zone. `0` = no redirects page. Up to 100. Needs URL redirects in your PanelDNS plan |
+   | DMARC Reports | Shows customers the DMARC reports of each zone. Needs DMARC reports in your PanelDNS plan |
+   | Query Totals | Shows customers how many queries each zone got in the last day. Needs query logging in PanelDNS |
+   | Zones for New Domains | See [PanelDNS Domains plugin](#paneldns-domains-plugin) |
 
 6. **Check the welcome email** on the package. Blesta fills in the text below on a new package;
    see [Welcome email](#welcome-email).
@@ -82,9 +94,15 @@ zone and record manager in Blesta's client area.
    service's **PanelDNS** tab, enter the sub-client's PanelDNS ID, tick the confirmation and
    click **Link Sub-client**. See [Account linking](#account-linking).
 
+8. **Set up services that have no sub-client (optional).** On the module's server list, click
+   **Check and Accounts**. The page lists the server's active and suspended services without a
+   sub-client. **Create Sub-clients** makes a new, empty one for each, up to 50 at a time, and
+   sends no emails. First link the ones that already exist: an email address PanelDNS already has
+   is left for you to look at.
+
 ### Upgrading from 3.2.x
 
-Upload the new files, then click **Upgrade** on the module. Servers, their tokens and existing
+Copy the new files over the old ones, then click **Upgrade** on the module. Servers, their tokens and existing
 services are kept, and the two daily tasks are added.
 
 Then check:
@@ -95,6 +113,64 @@ Then check:
 - **The welcome email.** The module no longer sends one itself. Paste the text below into each
   existing package.
 - **The server's Base URL.** It must start with `https://`.
+
+---
+
+## Configurable options
+
+Sell more zones or records on top of a package with Blesta's configurable options. Import
+`components/modules/paneldns/options.json` under **Packages → Configurable Options**, set your
+prices, and add the group to your packages. Its prices are zero until you change them.
+
+| Option name | Adds to |
+|---|---|
+| `extra_zones` | Zone Limit |
+| `extra_records` | Record Limit per Zone |
+
+- The names must be exactly these. The type can be quantity, drop-down, radio or checkbox, with
+  whole numbers as values. Text options are ignored, because customers can type anything in them.
+- An option adds nothing when the package's limit is `0`, which means your own PanelDNS plan's limit.
+- The limits change when the options are ordered or edited, and when the service changes package.
+  The new package needs the same options, or the extras end.
+- A lower limit deletes nothing. The customer cannot add more until they are below it.
+
+## Default records
+
+One record to a line: name, type and value.
+
+```text
+@    A      192.0.2.10
+www  CNAME  @
+@    MX     10 mail.{domain}
+@    TXT    v=spf1 mx -all
+```
+
+`@` is the domain itself, and `{domain}` stands for its name. The value of an MX or SRV record starts
+with its priority. The records are checked when you save the package. If PanelDNS refuses one for a
+zone, the zone stays, the customer is told that some are missing, and the module log says which.
+
+## PanelDNS Domains plugin
+
+The ZIP has a second, optional plugin in `plugins/paneldns_domains`. When a customer registers or
+transfers a domain in Blesta, it adds a zone for that domain to the customer's DNS service, with the
+package's default records.
+
+To use it, install **PanelDNS Domains** under `Settings → Company → Plugins → Available`, then tick **Zones for New Domains**
+on each PanelDNS package that should have it.
+
+- It acts when Blesta makes a domain service active, and only if the same client already has an
+  active DNS service on such a package. With more than one, the oldest gets the zone.
+- A domain that became active before the DNS service gets no zone. The customer can add it.
+- It never changes or deletes a zone, and never changes the domain's nameservers.
+- If the zone cannot be added, for example at the zone limit, the domain's order goes on and the
+  module log says why.
+
+## Languages
+
+English (`en_us`), Spanish (`es_es`), French (`fr_fr`), German (`de_de`) and Portuguese (`pt_br`;
+`pt_pt` uses the same texts). Blesta picks the language. The module log is always in English, and
+answers from PanelDNS that staff see are shown as they come. The welcome email of a new package is
+filled in in all of them.
 
 ---
 
@@ -187,11 +263,17 @@ All under `/api/v1`, with the server's token:
 | POST | `/sub-clients/{id}/sso-token` | The customer's **Open DNS Portal** button |
 | GET, POST | `/zones` | Zone lists; new zone |
 | GET, DELETE | `/zones/{id}` | Ownership check; delete |
+| GET | `/zones/{id}/expiry` | Expiry dates (newer PanelDNS) |
+| GET | `/zones/{id}/query-logs/summary` | Query totals, when the package shows them (newer PanelDNS) |
 | GET | `/zones/{id}/export` | Export |
 | POST | `/zones/{id}/import` | Import |
 | GET, POST | `/zones/{id}/dnssec` | DNSSEC status; on and off |
+| POST | `/zones/{id}/dnssec/parent-check` | **Check DS Records** |
 | GET, POST | `/zones/{id}/records` | Record list; new record |
-| GET, PATCH, DELETE | `/zones/{id}/records/{id}` | Check, change and delete a record |
+| GET, PATCH, DELETE | `/zones/{id}/records/{id}` | Check, change and delete a record; staff comments |
+| GET, POST | `/url-redirects` | Redirects of one zone; new redirect |
+| GET, PATCH, DELETE | `/url-redirects/{id}` | Check, change and delete a redirect |
+| GET | `/dmarc-reports/summary` | DMARC reports of one zone, when the package shows them |
 
 ---
 
@@ -202,19 +284,25 @@ components/modules/paneldns/
 ├── paneldns.php                  The module
 ├── config.json                   Version, labels, icon, logo and email tags
 ├── config/paneldns.php           The default welcome email
+├── options.json                  Configurable options to import
 ├── apis/
 │   ├── PanelDnsApi.php           The API client
 │   └── PanelDnsLicenceCheck.php  The subscription check
-├── language/en_us/paneldns.php   Every text
+├── language/*/paneldns.php       Every text, one folder per language
 └── views/default/
     ├── manage_module.pdt         Staff: server list
     ├── manage_row.pdt            Staff: add and edit a server
+    ├── manage_server.pdt         Staff: one server's check and accounts
     ├── tab_admin_actions.pdt     Staff: the service's PanelDNS tab
+    ├── admin_record_notes.pdt    Staff: comments on records
     ├── tab_client_usage.pdt      Customer: overview
     ├── zones.pdt, records.pdt, zone_create.pdt, zone_import.pdt
+    ├── redirects.pdt, dmarc.pdt, queries.pdt
     ├── client_header.pdt, client_nameservers.pdt   Parts of the customer pages
     ├── service_info.pdt          Both: service details
     └── images/                   Logo, for light and dark
+
+plugins/paneldns_domains/         The optional plugin: zones for new domains
 ```
 
 ## Tests
@@ -244,9 +332,16 @@ They run on every pull request and before every release.
   action. Successful actions redirect, so reloading a page repeats nothing.
 - **Ownership:** every zone and record action first reads the zone from PanelDNS and checks that
   it belongs to this service's sub-client.
-- **Records:** 13 types can be changed: A, AAAA, CNAME, MX, TXT, NS, SRV, CAA, PTR, TLSA, SSHFP,
-  HTTPS and NAPTR. Other types, SOA, and records PanelDNS marks as protected or read-only are
+- **Records:** 14 types can be changed: A, AAAA, CNAME, MX, TXT, NS, SRV, CAA, PTR, TLSA, SSHFP,
+  HTTPS, NAPTR and ALIAS. Other types, SOA, and records PanelDNS marks as protected or read-only are
   shown but cannot be changed.
+- **Redirects and reports:** asked for by zone, and an answer that is not about that zone is not
+  shown. A redirect is refused when another of your zones holds its name more exactly.
+- **Comments on records** are shown to staff only. PanelDNS shows them to a customer who signs in to
+  the DNS portal, so do not write anything private in them.
+- **Query totals** are numbers by answer and by record type. The module never asks for the log itself.
+- **Kept answers:** the overview, expiry dates, reports and totals stay in the customer's session for
+  up to five minutes, by server and account. So a change made in PanelDNS can take that long to show.
 - **Limits:** 60 requests a minute per sub-client; zone and record names up to 253 characters;
   record values up to 4,096; TTL 60 to 86,400; zone files up to 51,200 characters.
 - **Errors:** customers see a plain message; the answer from PanelDNS is in the module log.

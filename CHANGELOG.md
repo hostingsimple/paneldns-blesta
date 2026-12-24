@@ -11,7 +11,7 @@ saved again and a welcome email.**
 
 ### Upgrading from 3.2.x
 
-- Upload the files and click **Upgrade** on the module. Servers, tokens and services are kept, and
+- Copy the files over the old ones and click **Upgrade** on the module. Servers, tokens and services are kept, and
   the two daily tasks are added.
 - Open every PanelDNS package, set its limits and grace period, and save it: earlier versions did
   not store them. Then change existing services to that package again to send the limits.
@@ -62,6 +62,30 @@ saved again and a welcome email.**
 - **Token checks (TOKEN-CHECK-01).** With a PanelDNS that offers it, saving a server checks the token's
   scopes, and staff are warned from 21 days before the token expires. The README covers renewal.
 - **DNS Server ID** on the package.
+- **Configurable options (OPTIONS-01).** `extra_zones` and `extra_records` add to the package's
+  limits, on an order, an upgrade, a downgrade and a package change. Only values that Blesta has for
+  the option count; what a customer types into a text option is ignored. A lower limit deletes
+  nothing. `options.json` has both options, ready to import and price.
+- **Default records (DEFAULT-RECORDS-01).** Up to 20 per package, added to every new zone and
+  checked like a customer's own. If one is refused the zone stays, the customer is told that some
+  are missing, and the module log says which.
+- **Comments on records, for staff (RECORD-NOTE-01),** on the service's PanelDNS tab. Customers never
+  see them in Blesta.
+- **ALIAS records (ALIAS-01)**, which point the domain itself to another host name.
+- **Expiry dates (EXPIRY-01)** of a zone's domain and certificates, where PanelDNS has them.
+- **PanelDNS Domains, a second plugin in the ZIP (DOMAIN-ZONE-01).** It adds a zone when a customer
+  with an active DNS service registers or transfers a domain. It does nothing until it is installed
+  and turned on for a package.
+- **URL redirects (REDIRECT-URL-01)** for customers, with a limit per package. Off by default.
+- **Check DS Records (DNSSEC-CHECK-01)** asks the registry whether its DS records match the zone.
+- **A form per record type (RECORD-FORM-01)**, so SRV, CAA, TLSA, SSHFP, HTTPS and NAPTR records are
+  filled in part by part, and **a record search (RECORD-SEARCH-01)**. Both work without JavaScript.
+- **Spanish, French, German and Portuguese**, in the pages, the errors and the welcome email.
+- **A page per server (SETUP-01)**: it checks the server, lists its sub-clients with their
+  services, and creates the sub-clients of services that have none, up to 50 at a time. It never
+  links by email.
+- **DMARC reports (DMARC-01) and query totals (QUERY-TOTALS-01)** for customers. Off by default. The
+  totals are numbers only: visitors' addresses and the names they asked for are never shown.
 - **Labels and logo:** services are named by their account email, servers by their name.
 - **Tests.** `tests/module-test.php` runs the module against stand-ins for Blesta and PanelDNS, and
   `tests/zip-test.php` builds and checks the release ZIP. They run on every pull request on PHP 8.2
@@ -77,16 +101,20 @@ saved again and a welcome email.**
   address is checked before anything is sent. The stored token is not sent to a changed address.
 - **Module log (LOG-SAFE-01).** Requests and results without tokens, sign-in links, email addresses or
   zone file text.
+- **Fewer requests (CACHE-01).** The overview, expiry dates, reports and totals are kept in the
+  customer's session for up to five minutes. Any change made in the client area clears them.
 - Every page was rebuilt with Blesta's form helpers and Bootstrap markup, with a label on every
   field, and fits a 360-pixel screen.
+- The README's installation steps copy the files into Blesta's folders, the way Blesta documents.
 - Requires PHP 8.2 or later. Blesta 5 is no longer supported by Blesta.
 
 ### Tested
 
-- `tests/module-test.php`: 74 tests pass on PHP 8.5.6. Undoing the fixes one at a time (44
-  separate edits) made a test fail every time.
+- `tests/module-test.php`: 114 tests pass on PHP 8.5.6. Undoing the fixes and checks one at a time
+  (120 separate edits) made a test fail every time.
 - `tests/user-agent-test.php`: 7 of 7. `tests/zip-test.php`: 5 of 5.
-- The pages were looked at in Chrome at 360 and 1,100 pixels, with Bootstrap 4 and 5.
+- The pages were looked at in Chrome at 360 pixels, and most at 1,100, with Bootstrap 4 and 5.
+- The translations were not checked by native speakers.
 
 **Still not run on a live Blesta install.**
 
