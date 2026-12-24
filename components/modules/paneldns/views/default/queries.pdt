@@ -1,0 +1,47 @@
+<?php
+/**
+ * queries.pdt — client area, DNS tab: how many queries a zone got (?pdns=queries&zone_id=N).
+ *
+ *   $zone   (array) {id, name}
+ *   $totals (array) {hours, counts: {queries, nxdomain, servfail, refused}, types: {A: 12, ...}},
+ *                   or null when there are none to show
+ *   plus $tab, $tab_url and $flash_messages (see client_header.pdt)
+ *
+ * Counts only: who asked, and for which name, is never shown.
+ */
+include __DIR__ . '/client_header.pdt';
+
+$zoneId = (int) $zone['id'];
+?>
+<p><a href="<?php echo $this->Html->safe($tab_url . '?pdns=records&zone_id=' . $zoneId); ?>">&larr; <?php echo $this->Html->safe($this->_('paneldns.dns.back_to_zone', true, (string) ($zone['name'] ?? ''))); ?></a></p>
+<h4 class="text-break"><?php echo $this->Html->safe($this->_('paneldns.dns.queries_heading', true, (string) ($zone['name'] ?? ''))); ?></h4>
+<?php if ($totals === null) { ?>
+<p><?php echo $this->Html->safe($this->_('paneldns.dns.queries_unavailable', true)); ?></p>
+<?php
+    return;
+}
+?>
+<p><?php echo $this->Html->safe($this->_('paneldns.dns.queries_intro', true, $totals['hours'])); ?></p>
+<table class="table table-sm">
+    <tbody>
+        <?php foreach ($totals['counts'] as $key => $count) { ?>
+        <tr>
+            <th scope="row"><?php echo $this->Html->safe($this->_('paneldns.dns.queries_' . $key, true)); ?></th>
+            <td><?php echo $this->Html->safe(number_format($count)); ?></td>
+        </tr>
+        <?php } ?>
+    </tbody>
+</table>
+<?php if ($totals['types'] !== []) { ?>
+<h5><?php echo $this->Html->safe($this->_('paneldns.dns.queries_types', true)); ?></h5>
+<table class="table table-sm">
+    <tbody>
+        <?php foreach ($totals['types'] as $type => $count) { ?>
+        <tr>
+            <th scope="row"><?php echo $this->Html->safe($type); ?></th>
+            <td><?php echo $this->Html->safe(number_format($count)); ?></td>
+        </tr>
+        <?php } ?>
+    </tbody>
+</table>
+<?php } ?>

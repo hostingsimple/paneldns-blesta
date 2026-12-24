@@ -58,6 +58,9 @@ $this->Widget->create(
                         <td><?php echo $this->Html->safe($key === 'rows' ? ($item->meta->name ?? '') : ($item->name ?? '')); ?></td>
                         <td class="text-break"><?php echo $this->Html->safe($key === 'rows' ? ($item->meta->base_url ?? '') : count((array) ($item->rows ?? []))); ?></td>
                         <td>
+                            <?php if ($key === 'rows') { ?>
+                            <a class="btn btn-sm btn-outline-secondary" href="<?php echo $this->Html->safe($base . 'manage/' . $moduleId . '/?pdns_server=' . (int) $item->id); ?>"><?php echo $this->Html->safe($this->_('paneldns.manage.server_link', true)); ?></a>
+                            <?php } ?>
                             <a class="btn btn-sm btn-outline-secondary" href="<?php echo $this->Html->safe($base . $section['edit'] . '/' . $moduleId . '/' . (int) $item->id . '/'); ?>"><?php echo $this->Html->safe($this->_('paneldns.manage.edit', true)); ?></a>
                             <?php
                             $this->Form->create($base . $section['delete'] . '/', ['class' => 'd-inline']);

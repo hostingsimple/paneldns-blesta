@@ -21,7 +21,9 @@ return [
             foreach ($found[1] as $url) {
                 ok(str_starts_with($url, '/client/services/manage/20/tabClientUsage/'), "address {$url}");
             }
-            same(substr_count($page, '<form'), substr_count($page, 'name="_csrf_token"'), 'forms made by Blesta\'s Form helper');
+            // A search changes nothing, so its form has no token, which would end up in the address.
+            $changing = substr_count($page, '<form') - substr_count($page, '<form method="get"');
+            same($changing, substr_count($page, 'name="_csrf_token"'), 'forms made by Blesta\'s Form helper');
             labelled($page);
         }
     },
@@ -41,7 +43,7 @@ return [
         $page = submit($module, 'do-record-create', ['zone_id' => '70', 'type' => 'MX', 'name' => 'typed-name', 'content' => 'typed.example', 'ttl' => '7200', 'priority' => '15']);
         hasNot('[redirected]', $page);
         has('not a valid IPv4 address', $page);
-        foreach (['value="typed-name"', 'value="typed.example"', 'value="7200"', 'value="15"', 'value="MX" selected'] as $typed) {
+        foreach (['value="typed-name"', 'value="typed.example"', 'value="7200"', 'value="15"', 'name="type" value="MX"'] as $typed) {
             has($typed, $page);
         }
     },
@@ -83,7 +85,7 @@ return [
         $module = clientModule();
         answers(['POST /api/v1/zones' => [201, ['ok' => true, 'data' => ZONE, 'warnings' => ['MX refused by provider']]]]);
         $page = submit($module, 'do-zone-create', ['zone_name' => 'example.com']);
-        has('some of its standard records could not be added', $page);
+        has('some of its standard records are missing', $page);
         hasNot('provider', $page);
     },
 

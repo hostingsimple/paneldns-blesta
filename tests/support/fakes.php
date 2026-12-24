@@ -94,6 +94,7 @@ final class FakeServices
         $found  = [];
         foreach ($this->services as $service) {
             if (($status === 'all' || $service->status === $status)
+                && (int) $service->client_id === (int) ($filters['client_id'] ?? $service->client_id)
                 && $service->module_row_id === ($formatted_filters['services.module_row_id'] ?? $service->module_row_id)) {
                 $found[] = $this->get($service->id);
             }
@@ -186,6 +187,61 @@ final class FakeCronTasks
     public function deleteTaskRun($task_run_id)
     {
         unset($this->runs[$task_run_id]);
+    }
+}
+
+/** https://source-docs.blesta.com/classes/PackageOptions.html */
+final class FakePackageOptions
+{
+    /** @var array<int, object[]> package ID => its options, each with its `values` */
+    public array $options = [];
+
+    public function getByPackageId($package_id)
+    {
+        return $this->options[$package_id] ?? [];
+    }
+
+    public function getValues($option_id)
+    {
+        foreach (array_merge(...array_values($this->options)) as $option) {
+            if ($option->id === $option_id) {
+                return $option->values;
+            }
+        }
+        return [];
+    }
+}
+
+final class FakePackages
+{
+    /** @var array<int, object> */
+    public array $packages = [];
+
+    public function get($package_id)
+    {
+        return $this->packages[$package_id] ?? false;
+    }
+}
+
+/** https://source-docs.blesta.com/classes/ModuleManager.html */
+final class FakeModuleManager
+{
+    /** @var array<int, object> module ID => {id, class, type} */
+    public array $modules = [];
+    /** @var array<int, object> module ID => what runs its methods */
+    public array $instances = [];
+    /** @var array[] */
+    public array $calls = [];
+
+    public function get($module_id, $rows = true, $groups = true)
+    {
+        return $this->modules[$module_id] ?? false;
+    }
+
+    public function moduleRpc($module_id, $method, $params = null, $module_row_id = null)
+    {
+        $this->calls[] = [$module_id, $method, $module_row_id];
+        return $this->instances[$module_id]->$method(...(array) $params);
     }
 }
 

@@ -2,6 +2,7 @@
 /**
  * tab_admin_actions.pdt — admin area, a service's PanelDNS tab.
  *
+ *   $tab_url         (string)   the address of this tab
  *   $sub_client_id   (int)      null = the service has no sub-client yet
  *   $notices         (string[]) what staff should know about the server's API token
  *   $no_welcome      (bool)     the package has no welcome email
@@ -127,6 +128,7 @@ $plan = $this->_('paneldns.limit_plan', true);
             <tr>
                 <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.dns.zones_col_name', true)); ?></th>
                 <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.dns.zones_col_status', true)); ?></th>
+                <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.manage.col_options', true)); ?></th>
             </tr>
         </thead>
         <tbody>
@@ -140,6 +142,7 @@ $plan = $this->_('paneldns.limit_plan', true);
                     } ?></td>
                 <td><span class="badge text-bg-<?php echo $colour; ?>"><?php echo $this->Html->safe($zone['state'] === 'other'
                     ? ($zone['status'] ?? '') : $this->_('paneldns.dns.state_' . $zone['state'], true)); ?></span></td>
+                <td><a class="btn btn-sm btn-outline-secondary" href="<?php echo $this->Html->safe($tab_url . '?pdns_zone=' . (int) ($zone['id'] ?? 0)); ?>"><?php echo $this->Html->safe($this->_('paneldns.admin_actions.notes_link', true)); ?></a></td>
             </tr>
             <?php } ?>
         </tbody>

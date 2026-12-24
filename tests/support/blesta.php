@@ -13,6 +13,7 @@
  *   Input             https://github.com/phillipsdata/minphp-input/blob/HEAD/src/Input.php
  *   Form              https://github.com/phillipsdata/minphp-form/blob/HEAD/src/Form.php
  *   View, Loader      https://github.com/phillipsdata/minphp-bridge
+ *   Plugin            https://github.com/blesta/extension-dev-kit/blob/HEAD/reference/plugins/create.md
  *
  * Anything these do not cover throws, so a call to a method Blesta does not have fails a test.
  */
@@ -52,7 +53,7 @@ final class Language
     public static function loadLang($lang_file, $language = null, $lang_dir = '')
     {
         $lang = [];
-        include $lang_dir . 'en_us' . DS . $lang_file . '.php';
+        include $lang_dir . ($language ?? 'en_us') . DS . $lang_file . '.php';
         self::$text = $lang + self::$text;
     }
 
@@ -662,6 +663,43 @@ abstract class Module
     }
 }
 
+#[AllowDynamicProperties]
+abstract class Plugin
+{
+    protected $config;
+    /** @var string[] what was sent to Blesta's own log */
+    public array $testErrors = [];
+
+    protected function loadConfig($file)
+    {
+        $this->config = json_decode((string) file_get_contents($file), false, 512, JSON_THROW_ON_ERROR);
+    }
+
+    public function getName()
+    {
+        return Language::_($this->config->name, true);
+    }
+
+    public function getDescription()
+    {
+        return Language::_($this->config->description, true);
+    }
+
+    protected function getFromContainer($id)
+    {
+        return new class($this) {
+            public function __construct(private object $plugin)
+            {
+            }
+
+            public function error($message)
+            {
+                $this->plugin->testErrors[] = $message;
+            }
+        };
+    }
+}
+
 }
 
 namespace Blesta\Core\Util\Input\Fields {
@@ -685,6 +723,11 @@ final class InputFields
     public function fieldCheckbox($name, $value = null, $checked = false, $attributes = [])
     {
         return new InputField('fieldCheckbox', ['name' => $name, 'value' => $value, 'checked' => $checked, 'attributes' => $attributes]);
+    }
+
+    public function fieldTextarea($name, $value = null, $attributes = [])
+    {
+        return new InputField('fieldTextarea', ['name' => $name, 'value' => $value, 'attributes' => $attributes]);
     }
 
     public function tooltip($message)

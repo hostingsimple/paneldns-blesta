@@ -149,7 +149,8 @@ function module(?object $row = null): TestModule
     $_SESSION = [];
     $_GET = $_POST = [];
     Language::$missing = [];
-    Loader::$models = ['Services' => new FakeServices(), 'CronTasks' => new FakeCronTasks(), 'Clients' => new FakeClients()];
+    Loader::$models = ['Services' => new FakeServices(), 'CronTasks' => new FakeCronTasks(), 'Clients' => new FakeClients(),
+        'PackageOptions' => new FakePackageOptions(), 'Packages' => new FakePackages(), 'ModuleManager' => new FakeModuleManager()];
     Paneldns::$apiFactory = static fn (string $url, string $token, $module) => new TestApi($url, $token, $module);
 
     $module = new TestModule();

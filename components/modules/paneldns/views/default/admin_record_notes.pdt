@@ -1,0 +1,75 @@
+<?php
+/**
+ * admin_record_notes.pdt — admin area, a service's PanelDNS tab: one zone's records with the
+ * comment each has in PanelDNS (?pdns_zone=N[&edit=N]).
+ *
+ *   $tab_url   (string) the address of this service's PanelDNS tab
+ *   $zone      (array)  {id, name}, or null when it is not one of this service's
+ *   $records   (array)  [{id, name, type, content, comment}]
+ *   $has_notes (bool)   false on an older PanelDNS, which has no comments
+ *   $editing   (array)  the record whose comment is being changed, or null
+ *   $typed     (string) the comment that was typed, when it was not saved
+ *   $note_max  (int)
+ *   $saved     (bool)
+ *   $error     (string) or null
+ */
+?>
+<p><a href="<?php echo $this->Html->safe($tab_url); ?>">&larr; <?php echo $this->Html->safe($this->_('paneldns.admin_actions.notes_back', true)); ?></a></p>
+<?php if ($error !== null) { ?>
+<div class="alert alert-danger" role="alert"><?php echo $this->Html->safe($error); ?></div>
+<?php }
+if ($saved) { ?>
+<div class="alert alert-success" role="status"><?php echo $this->Html->safe($this->_('paneldns.admin_actions.notes_saved', true)); ?></div>
+<?php }
+if ($zone === null) {
+    return;
+}
+$zoneUrl = $tab_url . '?pdns_zone=' . (int) $zone['id'];
+?>
+<h5 class="text-break"><?php echo $this->Html->safe($this->_('paneldns.admin_actions.notes_heading', true, (string) ($zone['name'] ?? ''))); ?></h5>
+<?php if (!$has_notes) { ?>
+<p><?php echo $this->Html->safe($this->_($records === [] ? 'paneldns.dns.records_empty' : 'paneldns.admin_actions.notes_unavailable', true)); ?></p>
+<?php
+    return;
+}
+?>
+<p><?php echo $this->Html->safe($this->_('paneldns.admin_actions.notes_intro', true)); ?></p>
+
+<?php if ($editing !== null) {
+    $this->Form->create($zoneUrl);
+    $this->Form->fieldHidden('pdns_admin_action', 'save_note');
+    $this->Form->fieldHidden('record_id', (int) $editing['id']);
+?>
+    <div class="mb-3">
+        <?php
+        $this->Form->label($this->_('paneldns.admin_actions.notes_label', true, (string) ($editing['type'] ?? ''), (string) ($editing['name'] ?? '')), 'pdns_note', ['class' => 'form-label']);
+        $this->Form->fieldTextarea('note', (string) ($typed ?? $editing['comment'] ?? ''), ['id' => 'pdns_note', 'class' => 'form-control', 'rows' => 3, 'maxlength' => $note_max]);
+        ?>
+    </div>
+    <button type="submit" class="btn btn-primary"><?php echo $this->Html->safe($this->_('paneldns.admin_actions.notes_save', true)); ?></button>
+    <a class="btn btn-outline-secondary" href="<?php echo $this->Html->safe($zoneUrl); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.cancel', true)); ?></a>
+<?php $this->Form->end();
+} ?>
+
+<div class="table-responsive mt-3">
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <?php foreach (['dns.records_col_name', 'dns.records_col_type', 'dns.records_col_content', 'admin_actions.notes_col', 'manage.col_options'] as $column) { ?>
+                <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.' . $column, true)); ?></th>
+                <?php } ?>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($records as $record) { ?>
+            <tr>
+                <td class="text-break"><?php echo $this->Html->safe($record['name'] ?? ''); ?></td>
+                <td><?php echo $this->Html->safe($record['type'] ?? ''); ?></td>
+                <td class="text-break"><?php echo $this->Html->safe($record['content'] ?? ''); ?></td>
+                <td class="text-break"><?php echo $this->Html->safe($record['comment'] ?? ''); ?></td>
+                <td><a class="btn btn-sm btn-outline-secondary" href="<?php echo $this->Html->safe($zoneUrl . '&edit=' . (int) ($record['id'] ?? 0)); ?>"><?php echo $this->Html->safe($this->_('paneldns.manage.edit', true)); ?></a></td>
+            </tr>
+            <?php } ?>
+        </tbody>
+    </table>
+</div>

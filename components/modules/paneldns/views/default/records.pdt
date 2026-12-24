@@ -6,12 +6,16 @@
  *   $state         (string)   active, not_live, suspended or other
  *   $records       (array)    [{id, name, type, content, ttl, priority, locked: why it cannot be changed, or null}]
  *   $error         (string)   set when the records could not be loaded; the list is then not shown
+ *   $record_total, $record_types  how many records there are in all, and of which types
+ *   $search        (array)    {q, show}: the text and the type the list is narrowed to, or ''
  *   $editing       (array)    the record in the form, or null to add one
+ *   $form          (array)    {type, name, ttl, fields: [{name, label, value, choices, max, optional}]}
+ *   $expiry        (array)    [{kind, host, status, date, days, soon}]
+ *   $zone_extras   (string[]) the zone's other pages: redirects, dmarc, queries
  *   $nameservers   (string[])
  *   $dnssec        (array)    {enabled, disable_pending, ds_records} or null
  *   $allowed_types (string[])
  *   $ttl_min, $ttl_max (int)
- *   $typed         (array)    what was typed when the last attempt failed
  *   plus $tab, $tab_url, $flash_messages and $csrf (see client_header.pdt)
  */
 include __DIR__ . '/client_header.pdt';
@@ -35,12 +39,49 @@ $open    = function (string $action, array $attributes = []) use ($tab_url, $csr
 <p>
     <a class="btn btn-light btn-sm" href="<?php echo $this->Html->safe($tab_url . '?pdns=zone-import&zone_id=' . $zoneId); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_import_button', true)); ?></a>
     <a class="btn btn-light btn-sm" href="<?php echo $this->Html->safe($tab_url . '?pdns=zone-export&zone_id=' . $zoneId); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_export_button', true)); ?></a>
+    <?php foreach ($zone_extras as $page) { ?>
+    <a class="btn btn-light btn-sm" href="<?php echo $this->Html->safe($tab_url . '?pdns=' . $page . '&zone_id=' . $zoneId); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.' . $page . '_link', true)); ?></a>
+    <?php } ?>
 </p>
+
+<?php if ($error === null && $record_total > 0) {
+    // A search is a page of its own address, so it is a plain form: nothing secret goes into the address.
+    ksort($record_types);
+    $all = ['' => $this->_('paneldns.dns.records_search_all', true)];
+?>
+<form method="get" action="<?php echo $this->Html->safe($tab_url); ?>" role="search">
+    <input type="hidden" name="pdns" value="records">
+    <input type="hidden" name="zone_id" value="<?php echo $zoneId; ?>">
+    <div class="row">
+        <div class="form-group mb-3 col-12 col-md-6">
+            <?php
+            $this->Form->label($this->_('paneldns.dns.records_search_label', true), 'pdns_search');
+            $this->Form->fieldText('q', $search['q'], ['id' => 'pdns_search', 'class' => 'form-control', 'maxlength' => 100, 'autocapitalize' => 'none', 'spellcheck' => 'false']);
+            ?>
+        </div>
+        <div class="form-group mb-3 col-12 col-md-6">
+            <?php
+            $this->Form->label($this->_('paneldns.dns.record_type_label', true), 'pdns_search_type');
+            $this->Form->fieldSelect('show', $all + $record_types, $search['show'], ['id' => 'pdns_search_type', 'class' => 'form-control']);
+            ?>
+        </div>
+    </div>
+    <p>
+        <button type="submit" class="btn btn-light btn-sm"><?php echo $this->Html->safe($this->_('paneldns.dns.records_search_button', true)); ?></button>
+        <?php if ($search['q'] !== '' || $search['show'] !== '') { ?>
+        <a class="btn btn-light btn-sm" href="<?php echo $this->Html->safe($zoneUrl); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.records_search_clear', true)); ?></a>
+        <?php echo $this->Html->safe($this->_('paneldns.dns.records_search_count', true, count($records), $record_total)); ?>
+        <?php } ?>
+    </p>
+</form>
+<?php } ?>
 
 <?php if ($error !== null) { ?>
 <div class="alert alert-danger" role="alert"><?php echo $this->Html->safe($error); ?></div>
-<?php } elseif ($records === []) { ?>
+<?php } elseif ($record_total === 0) { ?>
 <p><?php echo $this->Html->safe($this->_('paneldns.dns.records_empty', true)); ?></p>
+<?php } elseif ($records === []) { ?>
+<p><?php echo $this->Html->safe($this->_('paneldns.dns.records_no_match', true)); ?></p>
 <?php } else {
     // On a phone these two columns are left out, so the buttons fit; Edit shows both.
     $wide = 'd-none d-md-table-cell';
@@ -92,15 +133,23 @@ $open    = function (string $action, array $attributes = []) use ($tab_url, $csr
 </div>
 <?php } ?>
 
-<?php
-// The form: what was typed last time, else the record being edited, else blank.
-$value = static function (string $key, string $default = '') use ($typed, $editing): string {
-    return (string) ($typed[$key] ?? ($editing !== null ? ($editing[$key] ?? '') : $default));
-};
-?>
 <h4 class="mt-4" id="pdns-record"><?php echo $this->Html->safe($this->_($editing ? 'paneldns.dns.record_edit_heading' : 'paneldns.dns.record_add_heading', true)); ?></h4>
+<?php // Each type has a form of its own, chosen by a link, so it works without JavaScript. ?>
+<p class="mb-1" id="pdns_record_types"><?php echo $this->Html->safe($this->_('paneldns.dns.record_type_choose', true)); ?></p>
+<ul class="nav nav-pills mb-3" aria-labelledby="pdns_record_types">
+    <?php foreach ($allowed_types as $type) { ?>
+    <li class="nav-item">
+        <a class="nav-link px-2 py-1<?php echo $type === $form['type'] ? ' active' : ''; ?>"<?php echo $type === $form['type'] ? ' aria-current="true"' : ''; ?>
+           href="<?php echo $this->Html->safe($zoneUrl . ($editing ? '&edit=' . (int) $editing['id'] : '') . '&type=' . $type . '#pdns-record'); ?>"><?php echo $this->Html->safe($type); ?></a>
+    </li>
+    <?php } ?>
+</ul>
+<?php if ($form['type'] === 'ALIAS') { ?>
+<p><?php echo $this->Html->safe($this->_('paneldns.dns.record_note_alias', true)); ?></p>
+<?php } ?>
 <?php
 $open($editing ? 'do-record-update' : 'do-record-create');
+$this->Form->fieldHidden('type', $form['type']);
 if ($editing) {
     $this->Form->fieldHidden('record_id', (int) $editing['id']);
 }
@@ -109,7 +158,7 @@ if ($editing) {
         <div class="form-group mb-3 col-12 col-md-6">
             <?php
             $this->Form->label($this->_('paneldns.dns.record_name_label', true), 'pdns_record_name');
-            $this->Form->fieldText('name', $value('name', '@'), [
+            $this->Form->fieldText('name', $form['name'], [
                 'id' => 'pdns_record_name', 'class' => 'form-control', 'maxlength' => 253,
                 'autocapitalize' => 'none', 'spellcheck' => 'false', 'aria-describedby' => 'pdns_record_name_note',
             ]);
@@ -118,41 +167,32 @@ if ($editing) {
         </div>
         <div class="form-group mb-3 col-12 col-md-6">
             <?php
-            $this->Form->label($this->_('paneldns.dns.record_type_label', true), 'pdns_record_type');
-            $this->Form->fieldSelect('type', array_combine($allowed_types, $allowed_types), strtoupper($value('type', 'A')), [
-                'id' => 'pdns_record_type', 'class' => 'form-control',
-            ]);
-            ?>
-        </div>
-        <div class="form-group mb-3 col-12">
-            <?php
-            $this->Form->label($this->_('paneldns.dns.record_content_label', true), 'pdns_record_content');
-            $this->Form->fieldText('content', $value('content'), [
-                'id' => 'pdns_record_content', 'class' => 'form-control', 'maxlength' => 4096, 'required' => 'required',
-                'autocapitalize' => 'none', 'spellcheck' => 'false',
-            ]);
-            ?>
-        </div>
-        <div class="form-group mb-3 col-12 col-md-6">
-            <?php
             $this->Form->label($this->_('paneldns.dns.record_ttl_label', true), 'pdns_record_ttl');
-            $this->Form->fieldText('ttl', $value('ttl', '3600'), [
+            $this->Form->fieldText('ttl', $form['ttl'], [
                 'type' => 'number', 'min' => $ttl_min, 'max' => $ttl_max,
                 'id' => 'pdns_record_ttl', 'class' => 'form-control', 'aria-describedby' => 'pdns_record_ttl_note',
             ]);
             ?>
             <small class="form-text text-muted" id="pdns_record_ttl_note"><?php echo $this->Html->safe($this->_('paneldns.dns.record_ttl_note', true, $ttl_min, $ttl_max)); ?></small>
         </div>
-        <div class="form-group mb-3 col-12 col-md-6">
+        <?php foreach ($form['fields'] as $field) {
+            $id         = 'pdns_record_' . $field['name'];
+            $attributes = ['id' => $id, 'class' => 'form-control'];
+        ?>
+        <div class="form-group mb-3 col-12<?php echo $field['choices'] !== null || $field['max'] !== null ? ' col-md-6' : ''; ?>">
             <?php
-            $this->Form->label($this->_('paneldns.dns.record_priority_label', true), 'pdns_record_priority');
-            $this->Form->fieldText('priority', $value('priority'), [
-                'type' => 'number', 'min' => 0, 'max' => 65535,
-                'id' => 'pdns_record_priority', 'class' => 'form-control', 'aria-describedby' => 'pdns_record_priority_note',
-            ]);
+            $this->Form->label($field['label'] . ($field['optional'] ? ' ' . $this->_('paneldns.dns.field_optional', true) : ''), $id);
+            if ($field['choices'] !== null) {
+                $this->Form->fieldSelect($field['name'], $field['choices'], $field['value'], $attributes);
+            } else {
+                $attributes += $field['max'] !== null
+                    ? ['type' => 'number', 'min' => 0, 'max' => $field['max']]
+                    : ['maxlength' => 4096, 'autocapitalize' => 'none', 'spellcheck' => 'false'];
+                $this->Form->fieldText($field['name'], $field['value'], $attributes + ($field['optional'] ? [] : ['required' => 'required']));
+            }
             ?>
-            <small class="form-text text-muted" id="pdns_record_priority_note"><?php echo $this->Html->safe($this->_('paneldns.dns.record_priority_note', true)); ?></small>
         </div>
+        <?php } ?>
     </div>
     <button type="submit" class="btn btn-primary"><?php echo $this->Html->safe($this->_($editing ? 'paneldns.dns.record_save_button' : 'paneldns.dns.record_add_submit', true)); ?></button>
     <?php if ($editing) { ?>
@@ -188,5 +228,22 @@ if ($editing) {
         ?>
     <button type="submit" class="btn btn-light"><?php echo $this->Html->safe($this->_($on ? 'paneldns.dns.dnssec_disable_button' : 'paneldns.dns.dnssec_enable_button', true)); ?></button>
         <?php $this->Form->end(); ?>
+        <?php if ($signing !== 'disabled') {
+            $open('do-dnssec-check', ['class' => 'mt-2']); ?>
+    <button type="submit" class="btn btn-light"><?php echo $this->Html->safe($this->_('paneldns.dns.dnssec_check_button', true)); ?></button>
+            <?php $this->Form->end(); ?>
+        <?php } ?>
     <?php } ?>
+<?php } ?>
+
+<?php if ($expiry !== []) { ?>
+<h4 class="mt-4"><?php echo $this->Html->safe($this->_('paneldns.dns.expiry_heading', true)); ?></h4>
+<ul>
+    <?php foreach ($expiry as $row) { ?>
+    <li class="text-break">
+        <?php echo $this->Html->safe($this->_('paneldns.dns.expiry_' . $row['kind'], true, $row['host'])); ?>
+        <?php echo $row['soon'] ? '<strong>' : ''; ?><?php echo $this->Html->safe($this->_('paneldns.dns.expiry_status_' . $row['status'], true, $row['date'], (int) $row['days'])); ?><?php echo $row['soon'] ? '</strong>' : ''; ?>
+    </li>
+    <?php } ?>
+</ul>
 <?php } ?>
