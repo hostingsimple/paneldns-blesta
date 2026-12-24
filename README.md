@@ -1,50 +1,37 @@
 # PanelDNS — Blesta Provisioning Module
 
-[![Latest Release](https://img.shields.io/github/v/release/hostingsimple/paneldns-blesta)](https://github.com/hostingsimple/paneldns-blesta/releases/latest) [![Release](https://github.com/hostingsimple/paneldns-blesta/actions/workflows/release.yml/badge.svg)](https://github.com/hostingsimple/paneldns-blesta/actions/workflows/release.yml) [![License](https://img.shields.io/github/license/hostingsimple/paneldns-blesta)](LICENSE) ![PHP](https://img.shields.io/badge/PHP-8.0%2B-777BB4?logo=php&logoColor=white) ![Blesta](https://img.shields.io/badge/Blesta-5.x-0077B5)
+[![Latest Release](https://img.shields.io/github/v/release/hostingsimple/paneldns-blesta)](https://github.com/hostingsimple/paneldns-blesta/releases/latest) [![Release](https://github.com/hostingsimple/paneldns-blesta/actions/workflows/release.yml/badge.svg)](https://github.com/hostingsimple/paneldns-blesta/actions/workflows/release.yml) [![CI](https://github.com/hostingsimple/paneldns-blesta/actions/workflows/ci.yml/badge.svg)](https://github.com/hostingsimple/paneldns-blesta/actions/workflows/ci.yml) [![License](https://img.shields.io/github/license/hostingsimple/paneldns-blesta)](LICENSE) ![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?logo=php&logoColor=white) ![Blesta](https://img.shields.io/badge/Blesta-6.x-0077B5)
 
-Sell DNS sub-client accounts as Blesta products. The module connects to your
-PanelDNS reseller account via the `/api/v1` REST API using a reseller Bearer token
-and drives the full service lifecycle: provision, suspend, unsuspend, terminate,
-upgrade/downgrade, and includes a **fully embedded DNS zone and record manager** in
-the client area — giving clients the same experience as the WHMCS and HostBill integrations.
+Sell DNS hosting as a Blesta product. The module connects to your PanelDNS reseller account
+with an API token (`/api/v1`). Each Blesta service is one PanelDNS sub-client: the module
+creates, suspends, unsuspends and deletes it, changes its limits, and gives the customer a
+zone and record manager in Blesta's client area.
 
-**Blesta version:** 5.x  
-**PHP version:** 8.0–8.2  
-**PanelDNS:** 3.104.1 or later recommended (see [Account linking](#account-linking)); checked against the 3.152.0 API. The nameserver cards use `effective` from `GET /api/v1/org/nameservers`, which 3.152.0 added; an older server's configured nameservers are shown instead  
-**Status:** 3.2.1 is the first version that loads on Blesta. Earlier versions failed at class load (see the CHANGELOG). 3.2.2 fixes zone import, consent stamping, the quota pre-flight, paging and client-area messages; 3.2.3 makes the client-area forms work at all (they never reached their handlers before) and stops drift sync cancelling services on a 404 or lifting suspensions; 3.2.4 sends the module's real version in the API User-Agent. It has been checked against Blesta's module template, a stock module and a stubbed test, but **not yet on a live Blesta install**, so smoke-test it before selling it.
+**Blesta version:** 6.x (Blesta stopped supporting 5.13 on 25 November 2026)  
+**PHP version:** 8.2 or later. The tests run on 8.2, 8.3, 8.4 and 8.5; Blesta itself supports 8.2 to 8.4  
+**PanelDNS:** 3.104.1 or later (see [Account linking](#account-linking)). Some features need a newer PanelDNS and are left out or fall back on an older one; they are marked below  
+**Status:** checked against Blesta's published documentation, developer kit and own modules, and tested against stand-ins for Blesta and PanelDNS, but **not yet on a live Blesta install**. Try it on a test install before you sell it.
 
 ---
 
 ## Features
 
-| Feature | Description |
+| Feature | What it does |
 |---|---|
-| Provision | Creates a sub-client — `POST /api/v1/sub-clients` |
-| Suspend | Suspends the sub-client — `PATCH /api/v1/sub-clients/{id}` `{status: "suspended"}` |
-| Unsuspend | Reactivates — `PATCH /api/v1/sub-clients/{id}` `{status: "active"}` |
-| Terminate | Deletes the sub-client — `DELETE /api/v1/sub-clients/{id}`. PanelDNS 3.106.1+ deletes the sub-client's zones with it; Panel Sync zones are not deleted from DNS but go back to the org |
-| Change package | Updates zone/record limits — `PATCH /api/v1/sub-clients/{id}` |
-| Grace period | Optional termination grace period; final DELETE fires on expiry via cron |
-| Welcome email | SSOlogin link + nameservers sent to client on first provision; resendable from admin |
-| GDPR consent | Consent recorded at sub-client creation (`terms_acknowledged` + `terms_version` from `GET /api/v1/legal-version`) |
-| No account reuse | Provisioning always creates a **new** sub-client; it never attaches an existing one by email or by an ID in the order input |
-| Admin link existing | Admin-only, per-service action to attach an existing sub-client by its PanelDNS ID (see [Account linking](#account-linking)) |
-| Drift sync | Daily cron task reconciles Blesta service status with upstream, only ever tightening it (Blesta is the source of truth); a 404 flags the service for review, never cancels it |
-| Grace expiry | Daily cron task finalises deletions after grace period ends |
-| **Zone list** | Client sees all their DNS zones (every page, up to 5,000); create, delete, export. A delete PanelDNS reports with a `warning` (the DNS server refused) shows that warning |
-| **Zone create** | Form with full name validation (253-char, strict regex, no `..`) |
-| **Zone import** | Import BIND zone text into an existing zone (51,200-character cap, PanelDNS's limit). Depending on the zone's DNS server, records missing from the file may be replaced |
-| **Zone export** | Download BIND zone file directly |
-| **Record manager** | Full record CRUD — inline edit, delete, add; 13 record types |
-| **DNSSEC** | Enable/disable per zone; DS records shown |
-| **Nameservers card** | Overview and per-zone NS instructions for registrar setup |
-| **Zone health** | Overview tab flags non-active zones |
-| **CSRF protection** | Per-service token, rotated on every successful mutation |
-| **Rate limiting** | 60 req/min per sub-client via session sliding window |
-| **Ownership checks** | Every zone/record action verifies `sub_client_id` matches — no ID guessing |
-| Admin zone list | Admin tab shows the first page of zones (50) with status badges, and the total when there are more |
-| Admin re-sync | Admin button to refresh sub-client details |
-| Admin resend welcome | Resend the SSO welcome email from admin tab |
+| Create | Makes a new sub-client with the package's limits. It never attaches an existing one (see [Account linking](#account-linking)) |
+| Suspend and unsuspend | Changes the sub-client's status. While suspended, its zones cannot be changed |
+| Cancel | Deletes the sub-client and its zones, or keeps it suspended for a grace period first |
+| Restore a cancelled service | Makes the sub-client active again and drops its deletion date |
+| Change package | Sends the new zone and record limits |
+| Second service | A DNS account email on the order and service forms, because PanelDNS allows each address once per reseller |
+| Welcome email | Blesta's own package welcome email, with tags for the nameservers and account email |
+| Consent | The terms version is recorded when the sub-client is created |
+| Client area | Zones (create, delete, import, export), records (13 types), DNSSEC, nameservers, and a button that signs in to your DNS portal |
+| Your brand only | Nothing the customer sees names PanelDNS |
+| Admin tab | Account details, zones, zones that are not live, links into PanelDNS, and linking an existing sub-client by ID |
+| Token warnings | Staff see when the API token is about to expire, lacks a scope or is refused |
+| Daily status check | Suspends whichever of Blesta and PanelDNS is behind, and logs what staff should look at |
+| Daily grace period task | Deletes the sub-clients of cancelled services when their time is up |
 
 ---
 
@@ -56,168 +43,213 @@ the client area — giving clients the same experience as the WHMCS and HostBill
    `Settings → Modules → Available Modules → Upload Module`  
    Select the ZIP and click **Install**.
 
-3. **Add a server** in Blesta Admin:  
+3. **Set a default DNS server in PanelDNS.** Zones your customers create go on it. Without one,
+   and without a DNS server ID on the package, a new zone is saved but not live: the customer is
+   told so, and the service's PanelDNS tab shows it to staff. An older PanelDNS has no default
+   DNS server; enter the ID on the package there.
+
+4. **Add a server** in Blesta Admin:  
    `Settings → Modules → Installed Modules → PanelDNS → Add Server`
 
    | Field | Value |
    |---|---|
-   | Server Name | Friendly label, e.g. "PanelDNS Production" |
-   | Base URL | Root URL of your PanelDNS install, e.g. `https://app.paneldns.com` |
-   | API Token | From PanelDNS → Settings → API Tokens (see below) |
-   | NS1–NS4Hostname | Nameservers shown to clients in the client area (e.g. `ns1.example.com`) |
-   | SOA Email | Email shown in welcome emails as the SOA contact |
+   | Server Name | A label for your own use |
+   | Base URL | The address you sign in to PanelDNS at, starting with `https://` |
+   | API Token | See [API token](#api-token) |
+   | Nameserver 1 to 4 | Optional. Shown to customers whose zone has no nameservers of its own. Blank uses the ones PanelDNS reports |
+   | DNS Contact Email | Optional. Only a tag for the welcome email |
 
-   The token is validated against `/api/v1/licence-status` on save.
+   Saving checks that the address answers, the token is accepted and it has every scope the
+   module needs. An older PanelDNS can only say whether the token is accepted.
 
-4. **Create a product** in Blesta Admin:  
-   `Packages → Create Package` → choose **PanelDNS** as the module.  
-   In the **Module Options** section configure:
+5. **Create a package** in Blesta Admin:  
+   `Packages → Create Package`, with **PanelDNS** as the module.
 
-   | Field | Description |
+   | Option | Meaning |
    |---|---|
-   | Zone Limit | Maximum DNS zones. `0` = inherit reseller org limit |
-   | Record Limit | Maximum DNS records. `0` = inherit reseller org limit |
-   | Send Welcome Email | Send SSO login link to client on first provision |
-   | Auto Create Zone | Automatically create a DNS zone when a domain is ordered (requires hook wiring) |
-   | Auto Delete Zone | Automatically delete the zone when a domain expires |
-   | Grace Period (days) | Days between termination and final deletion (0 = immediate) |
+   | Zone Limit | Zones the customer can have. `0` = your own PanelDNS plan's limit |
+   | Record Limit per Zone | Records each zone can have. `0` = your own PanelDNS plan's limit |
+   | DNS Server ID | Optional. The PanelDNS DNS server for this package's new zones, instead of the default |
+   | Nameserver 1 to 4 | Optional. Shown to this package's customers instead of the server's |
+   | DNS Contact Email | Optional. Only a tag for the welcome email |
+   | Grace Period (Days) | Days a cancelled customer's sub-client is kept, suspended, before it is deleted. `0` = delete at once. Up to 365 |
 
-5. **Order a service** — Blesta calls `addService()` which creates a new sub-client
-   using the Blesta client's name and email. If a sub-client with that email already
-   exists in your reseller account, provisioning stops with an error; the module does
-   not take over the existing sub-client.
+6. **Check the welcome email** on the package. Blesta fills in the text below on a new package;
+   see [Welcome email](#welcome-email).
 
-6. **Attach an existing sub-client (optional)** — to bind a sub-client that already
-   exists in PanelDNS to a Blesta service (for example when migrating), add the service
-   **without** "use module", open the service's **PanelDNS** admin tab, enter the
-   sub-client's PanelDNS ID, tick the confirmation and click **Link sub-client**. See
-   [Account linking](#account-linking).
+7. **Attach an existing sub-client (optional).** To bind a sub-client that already exists in
+   PanelDNS, for example when migrating, add the service **without** "use module", open the
+   service's **PanelDNS** tab, enter the sub-client's PanelDNS ID, tick the confirmation and
+   click **Link Sub-client**. See [Account linking](#account-linking).
 
----
+### Upgrading from 3.2.x
 
-## Credential Setup
+Upload the new files, then click **Upgrade** on the module. Servers, their tokens and existing
+services are kept, and the two daily tasks are added.
 
-### Getting an API Token
+Then check:
 
-1. Log in to your PanelDNS reseller dashboard.
-2. Go to **Settings → API Tokens → Create Token**.
-3. Enable the **`sub_clients:read`**, **`sub_clients:write`**, **`zones:read`**, **`zones:write`**,
-   **`records:read`** and **`records:write`** scopes. Provisioning needs the sub-client scopes;
-   the client-area zone and record manager needs the zone and record scopes.
-4. Copy the token (shown only once). It looks like `123|pdns_…`: the token id, a `|`, then
-   the secret. Paste all of it.
-5. Paste it into the Blesta Server form's **API Token** field.
-
-The token is encrypted at rest by Blesta's module field storage.
+- **Every package.** Earlier versions did not save the package options. Open each PanelDNS
+  package, set its limits and grace period, and save it. Then change existing services to that
+  package again, or set their limits in PanelDNS.
+- **The welcome email.** The module no longer sends one itself. Paste the text below into each
+  existing package.
+- **The server's Base URL.** It must start with `https://`.
 
 ---
 
-## Cron Tasks
+## API token
 
-The module registers two cron tasks. Blesta's cron must be running:
+1. Log in to PanelDNS as an owner or admin and go to **Settings → API Tokens → Create Token**.
+2. If there is a **Billing** preset, choose it and enter your Blesta server's IP address. Such a
+   token can last up to 365 days. Any other token lasts up to 90 days.
+3. Without the preset, tick these scopes: `sub_clients:read`, `sub_clients:write`, `zones:read`,
+   `zones:write`, `records:read` and `records:write`. Do not limit the token to certain zones.
+4. Copy the token (it is shown once). It looks like `123|pdns_…`; paste all of it.
 
-```bash
-# Add to your server crontab
-*/5 * * * * php /path/to/blesta/index.php cron > /dev/null 2>&1
+**A token stops working on its expiry date, and so do new orders, suspensions and the DNS
+manager.** On a PanelDNS that reports it, the module warns staff from 21 days before, on the
+server list, on each service's PanelDNS tab and in the module log. Create a new token, then
+paste it into the server's **API Token** field. Leaving that field blank keeps the current one.
+
+---
+
+## Welcome email
+
+Blesta sends the package's welcome email when a service is activated. Paste this into packages
+that were made before version 3.3.0, and change it as you like:
+
+```text
+Your DNS service is ready.
+
+To manage your zones and records, log in to our client area, open this service and choose the DNS tab.
+
+Your nameservers: {service.nameservers}
+
+After you add a zone, its page in the DNS tab shows the nameservers to set where you registered your domain.
+
+Your DNS account email: {service.sub_client_email}
 ```
 
-| Task | Schedule | Description |
-|---|---|---|
-| `paneldns_drift_sync` | Daily 08:00 | Reconciles Blesta service status with upstream sub-client status |
-| `paneldns_grace_expiry` | Daily 09:00 | Finalises deletions for services past their grace period deadline |
+Do not put a PanelDNS sign-in link in it: such a link works once and only for a minute. The
+customer's DNS tab has a button that makes a new one.
 
-The drift sync:
-- Fetches upstream sub-client status for every active/suspended PanelDNS service.
-- Blesta is the source of truth: drift sync only tightens. It stamps the Blesta service
-  `suspended` if the sub-client is suspended upstream; if Blesta has the service suspended
-  and the sub-client is active, it suspends the sub-client again in PanelDNS. It never sets a
-  service active, and any other difference is logged, not applied. Canceled services are
-  skipped.
-- Never cancels a service because PanelDNS answered 404. The 404 is logged and the service is
-  flagged for review (a warning on its PanelDNS admin tab); cancel it yourself if the
-  sub-client was deleted on purpose. When most of a server's lookups are 404s (3 or more), or
-  PanelDNS refuses the token (401/403), the token probably belongs to another organisation:
-  that server's services are left alone for the run and the module log says so.
-- Stops for the run on a 429 (rate limit); the next run carries on.
-- Processes up to 100 services per run.
-
-The grace expiry:
-- Scans all terminated services with a non-empty `grace_period_deadline` field.
-- For each where the deadline date is today or in the past: calls `DELETE /api/v1/sub-clients/{id}`.
-- Clears the deadline field after successful deletion.
+| Tag | Value |
+|---|---|
+| `{service.nameservers}` | The package's nameservers, else the server's, else the ones PanelDNS reports |
+| `{service.sub_client_email}` | The DNS account's email |
+| `{package.zone_limit}`, `{package.max_records}` | The package's limits |
+| `{package.ns1_hostname}` to `{package.ns4_hostname}`, `{package.soa_email}` | As entered on the package |
+| `{module.ns1_hostname}` to `{module.ns4_hostname}`, `{module.soa_email}` | As entered on the server |
 
 ---
 
-## API Endpoints Used
+## Daily tasks
 
-All under `/api/v1` (Bearer token auth):
+Installing or upgrading the module adds two tasks to Blesta's cron, which must be running. Their
+times can be changed under Blesta's automation settings.
 
-| Method | Endpoint | Used by |
+| Task | Time | What it does |
 |---|---|---|
-| GET | `/api/v1/licence-status` | Credential validation on server save |
-| GET | `/api/v1/legal-version` | Terms version sent as `terms_version` (with `terms_acknowledged`) at creation |
-| POST | `/api/v1/sub-clients` | `addService` |
-| GET | `/api/v1/sub-clients/{id}` | Drift sync; admin "Link sub-client" verification |
-| PATCH | `/api/v1/sub-clients/{id}` | `suspendService`, `unsuspendService`, `changeServicePackage` |
-| DELETE | `/api/v1/sub-clients/{id}` | `cancelService` (and grace expiry cron) |
-| GET | `/api/v1/sub-clients/{id}/summary` | Client tab + admin tab |
-| POST | `/api/v1/sub-clients/{id}/sso-token` | SSO "Open Full Portal" button + welcome email |
-| GET | `/api/v1/org/nameservers` | Nameservers shown in client area, service notes and welcome email (`effective`, else `nameservers`) |
-| GET | `/api/v1/zones` | Zone list in client area (all pages; fixed 50 per page) and admin tab |
-| POST | `/api/v1/zones` | Zone create |
-| DELETE | `/api/v1/zones/{id}` | Zone delete |
-| GET | `/api/v1/zones/{id}/records` | Record list (all pages, 500 per page) |
-| POST | `/api/v1/zones/{id}/records` | Record create |
-| PATCH  | `/api/v1/zones/{id}/records/{rid}` | Record update |
-| DELETE | `/api/v1/zones/{id}/records/{rid}` | Record delete |
-| GET | `/api/v1/zones/{id}/export` | Zone export (BIND) |
-| POST | `/api/v1/zones/{id}/import` | Zone import (BIND), body `{zone_file}` |
-| GET | `/api/v1/zones/{id}/dnssec` | DNSSEC status |
-| POST | `/api/v1/zones/{id}/dnssec` | DNSSEC toggle |
+| PanelDNS Daily Status Check | 08:00 | Compares each service with its sub-client |
+| PanelDNS Grace Period Expiry | 09:00 | Deletes the sub-clients of cancelled services when their grace period has ended |
+
+**The status check** covers every service that is not cancelled.
+
+- Blesta decides. A service that is suspended in Blesta has its sub-client suspended again; a
+  sub-client that is suspended in PanelDNS has its service suspended in Blesta. Nothing is ever
+  unsuspended, and any other difference is only logged.
+- A sub-client that PanelDNS does not have never cancels a service. The service gets a warning on
+  its PanelDNS tab. When most of a server's sub-clients are missing (3 or more), or PanelDNS
+  refuses the token, the token is probably wrong: no service is changed and the module log says so.
+- "Too many requests" (429) stops the run; the next one carries on.
+
+**The grace period task** deletes a sub-client, with its zones, only when the service, read again
+just before, is still cancelled, its deletion date has come and belongs to this cancellation, and
+no live service uses the same sub-client. Otherwise the sub-client is kept and the module log says
+why.
 
 ---
 
-## File Structure
+## API endpoints used
+
+All under `/api/v1`, with the server's token:
+
+| Method | Endpoint | Used for |
+|---|---|---|
+| GET | `/token` | Scopes, days left and default DNS server (newer PanelDNS) |
+| GET | `/licence-status` | The subscription check before a new service; the token check on an older PanelDNS |
+| GET | `/legal-version` | The terms version recorded with a new sub-client |
+| GET | `/org/nameservers` | Nameservers for the welcome email and client area |
+| GET, POST | `/sub-clients` | Daily status check; new service |
+| GET, PATCH, DELETE | `/sub-clients/{id}` | Linking; suspend, unsuspend, change package, restore; cancel |
+| GET | `/sub-clients/{id}/summary` | Usage and limits |
+| POST | `/sub-clients/{id}/sso-token` | The customer's **Open DNS Portal** button |
+| GET, POST | `/zones` | Zone lists; new zone |
+| GET, DELETE | `/zones/{id}` | Ownership check; delete |
+| GET | `/zones/{id}/export` | Export |
+| POST | `/zones/{id}/import` | Import |
+| GET, POST | `/zones/{id}/dnssec` | DNSSEC status; on and off |
+| GET, POST | `/zones/{id}/records` | Record list; new record |
+| GET, PATCH, DELETE | `/zones/{id}/records/{id}` | Check, change and delete a record |
+
+---
+
+## Files
 
 ```
 components/modules/paneldns/
-├── paneldns.php              # Main module class (extends Module)
-├── config.json               # Module metadata
+├── paneldns.php                  The module
+├── config.json                   Version, labels, icon, logo and email tags
+├── config/paneldns.php           The default welcome email
 ├── apis/
-│   └── PanelDnsApi.php        # cURL wrapper for /api/v1
-├── language/
-│    └── en_us/
-       └── paneldns.php        # English language strings
-└── views/
-  #└── default/
-        ├── manage_module.pdt       # Server list
-        ├── manage_add_row.pdt    # Add server form (includes NS1–NS4 + SOA fields)
-        ├── manage_edit_row.pdt    # Edit server form
-        ├── tab_client_usage.pdt   # Client area — overview + usage tiles + NS card
-        ├── zones.pdt            # Client area — zone list
-        ├── records.pdt           # Client area — zone records + DNSSEC card
-        ├── zone_create.pdt        # Client area — create zone form
-        ├── zone_import.pdt        # Client area — import BIND zone form
-        ├── tab_admin_actions.pdt  # Admin area — sub-client detail + zone list + buttons
-        └── service_info.pdt       # Compact service summary panel
+│   ├── PanelDnsApi.php           The API client
+│   └── PanelDnsLicenceCheck.php  The subscription check
+├── language/en_us/paneldns.php   Every text
+└── views/default/
+    ├── manage_module.pdt         Staff: server list
+    ├── manage_row.pdt            Staff: add and edit a server
+    ├── tab_admin_actions.pdt     Staff: the service's PanelDNS tab
+    ├── tab_client_usage.pdt      Customer: overview
+    ├── zones.pdt, records.pdt, zone_create.pdt, zone_import.pdt
+    ├── client_header.pdt, client_nameservers.pdt   Parts of the customer pages
+    ├── service_info.pdt          Both: service details
+    └── images/                   Logo, for light and dark
 ```
+
+## Tests
+
+No Composer, Blesta or network is needed:
+
+```bash
+php tests/module-test.php       # the module, against stand-ins for Blesta and PanelDNS
+php tests/user-agent-test.php   # the version
+php tests/zip-test.php          # builds the release ZIP and checks it (needs bash and zip)
+```
+
+They run on every pull request and before every release.
 
 ---
 
-## Security Notes
+## Security notes
 
-- The API token is stored encrypted by Blesta (`'encrypted' == 1` field flag).
-- All HTTP requests use `CURLOPT_IPRESOLVE_V4` - IPv4 only, preventing IPv6 SSRF rebinding attacks.
-- A private-IP check is applied to the resolved primary IP after every cURL response.
-- The API token is redacted to `[REDACTED]`y before being passed to any log call.
-- SSO login URLs are validated to start with `https://` before use (prevents `javascript:` / `data:` injection).
-- TLS verification is respected from Blesta's global `Blesta.curl_verify_ssl` configuration option.
-- HTTP (non-TLS) base URLs log a warning to the module log.
-- **CSRF**: every client-area mutation is protected by a per-service session token, rotated after each successful change.
-- **Rate limiting**: 60 requests/minute per sub-client (session-based sliding window). Clients exceeding this see a generic error; no API calls are made.
-- **Ownership enforcement**: zone and record actions resolve the zone's `sub_client_id` from the API and compare it to the authenticated sub-client before any mutation — a client cannot act on another client's zones by guessing an ID.
-- **Record type allowlist**: only A, AAAA, CNAME, MX, TXT= NS, SRV, CAA, PTR, TLSA, SSHFP, HTTPS, NAPTR are accepted server-side, regardless of what the client POSTs.
-- **Input caps**: zone names ≤ 253 chars, record names ≤ 253 chars, record content ≤ 4096 chars, BIND import ≤ 51,200 characters.
+- **API token:** stored encrypted by Blesta, never shown again in the server form, and never sent
+  to an address it was not entered for.
+- **Connections:** `https://` only, and the certificate is always checked. Before anything is
+  sent, the host name is resolved and refused if it points to a private or reserved address; the
+  request then goes to exactly the address that was checked. Redirects are not followed.
+- **Module log:** each request and its result, without the token, sign-in links, email addresses
+  or zone file text.
+- **Forms:** Blesta's own form token, plus one per service that changes after each successful
+  action. Successful actions redirect, so reloading a page repeats nothing.
+- **Ownership:** every zone and record action first reads the zone from PanelDNS and checks that
+  it belongs to this service's sub-client.
+- **Records:** 13 types can be changed: A, AAAA, CNAME, MX, TXT, NS, SRV, CAA, PTR, TLSA, SSHFP,
+  HTTPS and NAPTR. Other types, SOA, and records PanelDNS marks as protected or read-only are
+  shown but cannot be changed.
+- **Limits:** 60 requests a minute per sub-client; zone and record names up to 253 characters;
+  record values up to 4,096; TTL 60 to 86,400; zone files up to 51,200 characters.
+- **Errors:** customers see a plain message; the answer from PanelDNS is in the module log.
 
 ### Account linking
 
@@ -230,17 +262,18 @@ decides which PanelDNS account a service belongs to:
   sub-client during provisioning, and by the admin-only **Link sub-client** action.
 - Provisioning never links by email and never reuses an ID supplied in the order. If the
   client's email is already used by a sub-client in your reseller account, provisioning
-  fails with a clear error. It is never retried with an altered email.
+  fails with a clear error. It is never retried with an altered email. For a customer's
+  second DNS service, enter a different **DNS Account Email** on the order or the service.
 - **Link sub-client** (PanelDNS admin tab, unlinked services only) takes a numeric
   PanelDNS sub-client ID, never an email. It requires an explicit confirmation and checks
   that the sub-client exists in your reseller account. It refuses an ID already stored on
-  another Blesta service on the same server. If that check cannot run, it refuses rather
+  another Blesta service of the same PanelDNS. If that check cannot run, it refuses rather
   than guessing. The admin is responsible for confirming the sub-client belongs to the
   customer.
 - SSO links are minted only for the stored sub-client ID. No client-supplied identity
   (such as a `user_email`) is ever sent to the SSO endpoint. If PanelDNS refuses SSO
   because the target is a platform administrator (403 `sso_refused_platform_admin`), the
-  client area shows "Single sign-on is not available for this account".
+  client area says the DNS portal is not available for this account.
 
 **Upgrade PanelDNS to 3.104.1 or later.** This module uses only the reseller
 `/api/v1/sub-clients` API. That API rejects a duplicate email within your organisation
