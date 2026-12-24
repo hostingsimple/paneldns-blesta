@@ -30,13 +30,14 @@ return [
     },
 
     'the default welcome email uses tags the module provides, and does not name PanelDNS' => function () {
-        $module   = module();
-        $template = Configure::get('Paneldns.email_templates')['en_us'];
+        $module    = module();
+        $templates = Configure::get('Paneldns.email_templates');
+        same(['en_us', 'es_es', 'fr_fr', 'de_de', 'pt_pt', 'pt_br'], array_keys($templates), 'languages');
         $tags     = json_decode((string) file_get_contents(PANELDNS_MODULE_DIR . '/config.json'), true)['email_tags'];
-        foreach ([$template['text'], $template['html']] as $body) {
+        foreach (array_merge(array_column($templates, 'text'), array_column($templates, 'html')) as $body) {
             hasNot('paneldns', $body, 'the template');
             preg_match_all('/\{(\w+)\.(\w+)\}/', $body, $found, PREG_SET_ORDER);
-            ok($found !== [], 'the template has tags');
+            same(['nameservers', 'sub_client_email'], array_column($found, 2), 'the tags of the template');
             foreach ($found as [$tag, $group, $key]) {
                 ok(in_array($key, $tags[$group] ?? [], true), "{$tag} is declared");
             }
