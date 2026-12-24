@@ -123,12 +123,16 @@ class PanelDnsApi
      * Mints a short-lived one-time SSO login URL pointing at the sub-client portal.
      *
      * SEC-SSO-02: the identity is ONLY the PanelDNS-issued sub-client ID stored on the
-     * Blesta service. No body is sent — in particular never a `user_email` or any other
-     * Blesta client field, which the customer controls and Blesta never verifies.
+     * Blesta service. Never send a `user_email` or any other Blesta client field, which the
+     * customer controls and Blesta never verifies.
+     *
+     * PORTAL-ZONE-01 (3.3.0): `zone_id` opens that zone instead of the zone list. PanelDNS
+     * 3.245.0+ refuses a zone of another sub-client (422, reason zone_not_of_sub_client); an
+     * older one ignores the field and opens the list.
      */
-    public function mintSsoToken(int $id): array
+    public function mintSsoToken(int $id, ?int $zoneId = null): array
     {
-        return $this->post("/api/v1/sub-clients/{$id}/sso-token");
+        return $this->post("/api/v1/sub-clients/{$id}/sso-token", $zoneId === null ? [] : ['zone_id' => $zoneId]);
     }
 
     // ── Response classification (pure, no I/O) ────────────────────────────────

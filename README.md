@@ -28,7 +28,7 @@ zone and record manager in Blesta's client area.
 | Second service | A DNS account email on the order and service forms, because PanelDNS allows each address once per reseller |
 | Welcome email | Blesta's own package welcome email, with tags for the nameservers and account email |
 | Consent | The terms version is recorded when the sub-client is created |
-| Client area | Zones (create, delete, import, export), records (14 types, with a form for each, and a search), DNSSEC with a check at the registry, expiry dates, nameservers, and a button that signs in to your DNS portal |
+| Client area | Zones (create, delete, import, export), records (14 types, with a form for each, and a search), DNSSEC with a check at the registry, expiry dates, nameservers, and buttons that sign in to your DNS portal, one of them next to each zone |
 | Extra pages, off by default | URL redirects, DMARC reports and query totals, turned on per package |
 | Zones for new domains | An optional plugin adds a zone when a customer registers a domain (see [PanelDNS Domains plugin](#paneldns-domains-plugin)) |
 | Languages | English, Spanish, French, German and Portuguese |
@@ -260,7 +260,7 @@ All under `/api/v1`, with the server's token:
 | GET, POST | `/sub-clients` | Daily status check; new service |
 | GET, PATCH, DELETE | `/sub-clients/{id}` | Linking; suspend, unsuspend, change package, restore; cancel |
 | GET | `/sub-clients/{id}/summary` | Usage and limits |
-| POST | `/sub-clients/{id}/sso-token` | The customer's **Open DNS Portal** button |
+| POST | `/sub-clients/{id}/sso-token` | The customer's **Open DNS Portal** button, and **Open in DNS Portal** next to each zone (PanelDNS 3.245.0 or later opens that zone, an older one the zone list) |
 | GET, POST | `/zones` | Zone lists; new zone |
 | GET, DELETE | `/zones/{id}` | Ownership check; delete |
 | GET | `/zones/{id}/expiry` | Expiry dates (newer PanelDNS) |
@@ -366,7 +366,9 @@ decides which PanelDNS account a service belongs to:
   than guessing. The admin is responsible for confirming the sub-client belongs to the
   customer.
 - SSO links are minted only for the stored sub-client ID. No client-supplied identity
-  (such as a `user_email`) is ever sent to the SSO endpoint. If PanelDNS refuses SSO
+  (such as a `user_email`) is ever sent to the SSO endpoint. The button next to a zone also
+  sends that zone's ID, after checking with PanelDNS that the zone belongs to the stored
+  sub-client. If PanelDNS refuses SSO
   because the target is a platform administrator (403 `sso_refused_platform_admin`), the
   client area says the DNS portal is not available for this account.
 

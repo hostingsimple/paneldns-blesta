@@ -42,6 +42,14 @@ include __DIR__ . '/client_header.pdt';
                     <a class="btn btn-light btn-sm mb-1" href="<?php echo $this->Html->safe($tab_url . '?pdns=records&zone_id=' . $id); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_manage_button', true)); ?></a>
                     <a class="btn btn-light btn-sm mb-1" href="<?php echo $this->Html->safe($tab_url . '?pdns=zone-export&zone_id=' . $id); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_export_button', true)); ?></a>
                     <?php
+                    $this->Form->create($tab_url, ['target' => '_blank', 'class' => 'd-inline']);
+                    $this->Form->fieldHidden('csrf', $csrf);
+                    $this->Form->fieldHidden('pdns_action', 'do-open-portal');
+                    $this->Form->fieldHidden('zone_id', $id);
+                    ?>
+                        <button type="submit" class="btn btn-light btn-sm mb-1" title="<?php echo $this->Html->safe($this->_('paneldns.client_usage.portal_note', true)); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_portal_button', true)); ?></button>
+                    <?php $this->Form->end(); ?>
+                    <?php
                     $this->Form->create($tab_url, [
                         'class'    => 'd-inline',
                         'onsubmit' => 'return confirm(' . Paneldns::jsString($this->_('paneldns.dns.zone_delete_confirm', true, $name)) . ');',

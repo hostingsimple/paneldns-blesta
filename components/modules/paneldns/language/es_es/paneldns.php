@@ -193,6 +193,7 @@ $lang['paneldns.dns.zones_count_of']      = 'Zonas: %1$s de %2$s';
 $lang['paneldns.dns.zones_empty']         = 'Todavía no tiene zonas.';
 $lang['paneldns.dns.zone_manage_button']  = 'Registros';
 $lang['paneldns.dns.zone_export_button']  = 'Exportar';
+$lang['paneldns.dns.zone_portal_button']  = 'Abrir en el portal DNS';
 $lang['paneldns.dns.zone_import_button']  = 'Importar';
 $lang['paneldns.dns.zone_delete_button']  = 'Eliminar';
 $lang['paneldns.dns.zone_delete_confirm'] = '¿Eliminar la zona %1$s y todos sus registros? No se puede deshacer.';

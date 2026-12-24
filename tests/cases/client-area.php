@@ -149,6 +149,62 @@ return [
         has('The DNS portal could not be opened', submit($module, 'do-open-portal', []));
     },
 
+    'the button next to a zone opens that zone in the portal' => function () {
+        $module = clientModule();
+        $second = ['id' => 71, 'name' => 'second.example'] + ZONE;
+        answers(['GET /api/v1/zones' => data([ZONE, $second], ['meta' => ['page' => 1, 'per_page' => 50, 'total' => 2]])]);
+        preg_match_all('/<form\b[^>]*>.*?<\/form>/s', page($module, ['pdns' => 'zones']), $found);
+        $forms = array_values(array_filter($found[0], static fn (string $form) => str_contains($form, 'do-open-portal')));
+        same(2, count($forms), 'portal buttons');
+        foreach (['70', '71'] as $i => $id) {
+            has('name="zone_id" value="' . $id . '"', $forms[$i]);
+            has('method="post"', $forms[$i]);
+            has('name="_csrf_token"', $forms[$i]);
+            has('name="csrf" value="' . $_SESSION['paneldns_csrf_20'] . '"', $forms[$i]);
+            has('Open in DNS Portal', $forms[$i]);
+        }
+
+        $sso  = 'POST /api/v1/sub-clients/44/sso-token';
+        $url  = 'https://dns.reseller.example/portal/sso/consume?token=ONCE';
+        $post = static fn (array $fields) => $module->tabClientUsage(package(), service(20, ['sub_client_id' => '44']), [],
+            $fields + ['pdns_action' => 'do-open-portal', 'csrf' => $_SESSION['paneldns_csrf_20']]);
+        answers([$sso => data(['login_url' => $url])]);
+        has('nothing was changed', $post(['zone_id' => '70', 'csrf' => 'wrong']));
+        same([], TestApi::bodies($sso), 'links made without this page\'s token');
+        foreach ([[['zone_id' => '70'], ['zone_id' => 70]], [[], []]] as [$fields, $body]) {
+            TestApi::$sent = [];
+            try {
+                $post($fields);
+                throw new Failed('no redirect');
+            } catch (Redirected $redirect) {
+                same($url, $redirect->getMessage(), 'address');
+            }
+            same([$body], TestApi::bodies($sso), 'sent');
+        }
+    },
+
+    'no sign-in link is made for a zone that is not this account\'s' => function () {
+        $sso = 'POST /api/v1/sub-clients/44/sso-token';
+        foreach (['80', '81', '0', '', 'example.com', ['70']] as $id) {
+            $module = clientModule();
+            answers([
+                'GET /api/v1/zones/80' => data(['id' => 80, 'name' => 'other.example', 'sub_client_id' => 45] + ZONE),
+                $sso                   => data(['login_url' => 'https://dns.reseller.example/portal/sso/consume?token=ONCE']),
+            ]);
+            $page = submit($module, 'do-open-portal', ['zone_id' => $id]);
+            has('That zone could not be found or loaded.', $page);
+            hasNot('other.example', $page);
+            same([], TestApi::bodies($sso), 'links for ' . json_encode($id));
+        }
+
+        // Gone between the check and the call: PanelDNS refuses it.
+        $module = clientModule();
+        answers([$sso => [422, ['ok' => false, 'error' => 'That zone is not one of this sub-client\'s zones.', 'reason' => 'zone_not_of_sub_client']]]);
+        $page = submit($module, 'do-open-portal', ['zone_id' => '70']);
+        has('That zone could not be found or loaded.', $page);
+        hasNot('sub-client', $page);
+    },
+
     'the nameservers shown are the zone\'s, then the package\'s, the server\'s and PanelDNS\'s' => function () {
         $query  = ['pdns' => 'records', 'zone_id' => 70];
         $module = clientModule();

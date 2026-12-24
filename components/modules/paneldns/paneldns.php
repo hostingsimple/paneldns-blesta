@@ -1770,10 +1770,24 @@ class Paneldns extends Module
      * most customers used it. `login_url` is used exactly as PanelDNS gives it: that is the
      * reseller's own portal address when they have one. Minted for the stored ID only
      * (SEC-SSO-02).
+     *
+     * PORTAL-ZONE-01 (3.3.0): the button next to a zone posts its `zone_id`, and the portal
+     * opens on that zone. The zone is read from PanelDNS first and must be this account's.
      */
     private function doOpenPortal(): string
     {
-        $resp = $this->dnsTab->api->mintSsoToken($this->dnsTab->account);
+        $page   = [];
+        $zoneId = null;
+        if (isset($this->dnsTab->form['zone_id'])) {
+            $page = ['pdns' => 'zones'];
+            $zone = $this->fetchOwnZone((int) $this->field('zone_id'));
+            if (!$zone) {
+                return $this->failed($this->t('dns.flash_error_zone_not_found'), $page);
+            }
+            $zoneId = (int) $zone['id'];
+        }
+
+        $resp = $this->dnsTab->api->mintSsoToken($this->dnsTab->account, $zoneId);
         $url  = $resp['ok'] ? (string) ($resp['data']['login_url'] ?? '') : '';
         if (str_starts_with($url, 'https://')) {
             $this->redirect($url);
@@ -1785,7 +1799,11 @@ class Paneldns extends Module
             $this->log('tabClientUsage.sso', 'Sign-in refused by PanelDNS (sso_refused_platform_admin) for sub-client '
                 . $this->dnsTab->account, 'output', false);
         }
-        return $this->failed($this->t($refused ? 'client_usage.sso_refused' : 'client_usage.sso_unavailable'), []);
+        // The zone was moved or deleted between the check above and this call.
+        if (($resp['reason'] ?? null) === 'zone_not_of_sub_client') {
+            return $this->failed($this->t('dns.flash_error_zone_not_found'), $page);
+        }
+        return $this->failed($this->t($refused ? 'client_usage.sso_refused' : 'client_usage.sso_unavailable'), $page);
     }
 
     /**

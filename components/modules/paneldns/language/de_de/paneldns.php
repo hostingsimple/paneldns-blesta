@@ -193,6 +193,7 @@ $lang['paneldns.dns.zones_count_of']      = 'Zonen: %1$s von %2$s';
 $lang['paneldns.dns.zones_empty']         = 'Sie haben noch keine Zonen.';
 $lang['paneldns.dns.zone_manage_button']  = 'Einträge';
 $lang['paneldns.dns.zone_export_button']  = 'Exportieren';
+$lang['paneldns.dns.zone_portal_button']  = 'Im DNS-Portal öffnen';
 $lang['paneldns.dns.zone_import_button']  = 'Importieren';
 $lang['paneldns.dns.zone_delete_button']  = 'Löschen';
 $lang['paneldns.dns.zone_delete_confirm'] = 'Zone %1$s mit allen Einträgen löschen? Das kann nicht rückgängig gemacht werden.';

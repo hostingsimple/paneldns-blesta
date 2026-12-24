@@ -77,6 +77,9 @@ saved again and a welcome email.**
   with an active DNS service registers or transfers a domain. It does nothing until it is installed
   and turned on for a package.
 - **URL redirects (REDIRECT-URL-01)** for customers, with a limit per package. Off by default.
+- **Open in DNS Portal, next to each zone (PORTAL-ZONE-01).** It signs the customer in and opens that
+  zone, after checking that the zone is theirs. It needs PanelDNS 3.245.0; an older one opens the
+  zone list.
 - **Check DS Records (DNSSEC-CHECK-01)** asks the registry whether its DS records match the zone.
 - **A form per record type (RECORD-FORM-01)**, so SRV, CAA, TLSA, SSHFP, HTTPS and NAPTR records are
   filled in part by part, and **a record search (RECORD-SEARCH-01)**. Both work without JavaScript.
@@ -110,8 +113,8 @@ saved again and a welcome email.**
 
 ### Tested
 
-- `tests/module-test.php`: 114 tests pass on PHP 8.5.6. Undoing the fixes and checks one at a time
-  (120 separate edits) made a test fail every time.
+- `tests/module-test.php`: 116 tests pass on PHP 8.5.6. Undoing the fixes and checks one at a time
+  (127 separate edits) made a test fail every time.
 - `tests/user-agent-test.php`: 7 of 7. `tests/zip-test.php`: 5 of 5.
 - The pages were looked at in Chrome at 360 pixels, and most at 1,100, with Bootstrap 4 and 5.
 - The translations were not checked by native speakers.
