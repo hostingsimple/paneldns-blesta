@@ -1,0 +1,83 @@
+# Lint, tests and a ZIP build check on every pull request and every push to master.
+# release.yml runs this workflow too, before it builds anything.
+#
+# Standalone: no Composer, no Blesta, no secrets. Run it locally with
+#   php tests/module-test.php && php tests/user-agent-test.php && php tests/zip-test.php
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Check the syntax of every PHP file and view
+        shell: bash
+        # Anything but "No syntax errors" fails, a deprecation included.
+        run: |
+          find components tests \( -name '*.php' -o -name '*.pdt' \) -print0 \
+            | xargs -0 -n1 php -d display_errors=1 -d error_reporting=-1 -l | tee lint.txt
+          ! grep -v '^No syntax errors detected in ' lint.txt
+
+  tests:
+    name: Tests (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, json, mbstring
+          coverage: none
+      - name: Module tests
+        run: php tests/module-test.php
+      - name: Version tests
+        run: php tests/user-agent-test.php
+
+  zip:
+    name: ZIP build check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
+        with:
+          php-version: '8.4'
+          extensions: zip
+          coverage: none
+      - name: Build the ZIP with the release's own commands and check it
+        run: php tests/zip-test.php

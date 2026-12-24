@@ -9,8 +9,16 @@ permissions:
   contents: write
 
 jobs:
+  # A failing test stops the release.
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   build-and-release:
     name: Build ZIP and create GitHub Release
+    needs: ci
     runs-on: ubuntu-latest
 
     steps:
