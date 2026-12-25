@@ -2,27 +2,38 @@
 /**
  * zone_create.pdt — client area, DNS tab: add a zone (?pdns=zone-create).
  *
- *   $typed (array) what was typed when the last attempt failed
- *   plus $tab, $tab_url, $flash_messages and $csrf (see client_header.pdt)
+ *   $full  (string) what to say when there is no room for another zone, else null
+ *   $typed (array)  what was typed when the last attempt failed
+ *   plus what client_header.pdt reads
  */
 include __DIR__ . '/client_header.pdt';
 ?>
-<h4><?php echo $this->Html->safe($this->_('paneldns.dns.zone_create_heading', true)); ?></h4>
-<?php
-$this->Form->create($tab_url);
-$this->Form->fieldHidden('csrf', $csrf);
-$this->Form->fieldHidden('pdns_action', 'do-zone-create');
-?>
-    <div class="form-group mb-3">
+<section class="dnsm-panel dnsm-narrow">
+    <h2><?php echo $say('dns.zone_create_heading'); ?></h2>
+    <?php if ($full !== null) { ?>
+        <?php if ($flash_messages === []) { ?>
+    <div class="alert alert-info dnsm-gap"><?php echo $this->Html->safe($full); ?></div>
+        <?php } ?>
+    <a class="btn btn-default dnsm-gap" href="<?php echo $to(['pdns' => 'zones']); ?>"><?php echo $say('dns.records_back_to_zones'); ?></a>
+</section>
         <?php
-        $this->Form->label($this->_('paneldns.dns.zone_create_name_label', true), 'pdns_zone_name');
-        $this->Form->fieldText('zone_name', $typed['zone_name'] ?? null, [
-            'id' => 'pdns_zone_name', 'class' => 'form-control', 'maxlength' => 253, 'required' => 'required',
-            'autocapitalize' => 'none', 'spellcheck' => 'false', 'aria-describedby' => 'pdns_zone_name_note',
-        ]);
-        ?>
-        <small class="form-text text-muted" id="pdns_zone_name_note"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_create_name_note', true)); ?></small>
-    </div>
-    <button type="submit" class="btn btn-primary"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_create_submit', true)); ?></button>
-    <a class="btn btn-light" href="<?php echo $this->Html->safe($tab_url . '?pdns=zones'); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.cancel', true)); ?></a>
-<?php $this->Form->end(); ?>
+        return;
+    }
+    $open('do-zone-create'); ?>
+        <div class="form-group dnsm-gap">
+            <?php
+            $this->Form->label($this->_('paneldns.dns.zone_create_name_label', true), 'pdns_zone_name');
+            $this->Form->fieldText('zone_name', $typed['zone_name'] ?? null, [
+                'id' => 'pdns_zone_name', 'class' => 'form-control', 'maxlength' => 253, 'required' => 'required',
+                'autocapitalize' => 'none', 'spellcheck' => 'false',
+            ] + $mark('zone_name', 'pdns_zone_name_note'));
+            $fault('zone_name');
+            ?>
+            <p class="dnsm-help" id="pdns_zone_name_note"><?php echo $say('dns.zone_create_name_note'); ?></p>
+        </div>
+        <div class="dnsm-actions dnsm-submit">
+            <button type="submit" class="btn btn-primary"><?php echo $say('dns.zone_create_submit'); ?></button>
+            <a class="btn btn-default" href="<?php echo $to(['pdns' => 'zones']); ?>"><?php echo $say('dns.cancel'); ?></a>
+        </div>
+    <?php $this->Form->end(); ?>
+</section>

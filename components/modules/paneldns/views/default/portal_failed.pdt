@@ -1,0 +1,24 @@
+<?php
+/**
+ * portal_failed.pdt — client area, DNS tab: the DNS portal could not be opened. The message
+ * above says why; here is the way on.
+ *
+ *   $wanted (array) the zone the portal was opened for, or null
+ *   $again  (bool)  whether trying again can help
+ *   plus what client_header.pdt reads
+ */
+include __DIR__ . '/client_header.pdt';
+
+$query = $wanted !== null ? ['pdns' => 'records', 'zone_id' => (int) $wanted['id']] : ['pdns' => 'zones'];
+?>
+<section class="dnsm-panel">
+    <p><?php echo $wanted !== null ? $say('client_usage.portal_instead_zone', (string) ($wanted['name'] ?? '')) : $say('client_usage.portal_instead'); ?></p>
+    <div class="dnsm-actions">
+        <a class="btn btn-primary" href="<?php echo $to($query); ?>"><?php echo $icon('edit') . $say('dns.nav_zones'); ?></a>
+        <?php if ($again) {
+            $open('do-open-portal', $wanted !== null ? ['zone_id' => (int) $wanted['id']] : []); ?>
+            <button type="submit" class="btn btn-default"><?php echo $icon('sync') . $say('client_usage.portal_again'); ?></button>
+            <?php $this->Form->end(); ?>
+        <?php } ?>
+    </div>
+</section>

@@ -24,9 +24,6 @@ foreach ($notices as $notice) {
 if ($no_welcome) {
     $alerts[] = ['warning', $this->_('paneldns.admin_actions.no_welcome', true)];
 }
-if ($link_error !== null) {
-    $alerts[] = ['danger', $link_error];
-}
 if ($link_email !== null) {
     $alerts[] = ['success', $this->_('paneldns.admin_actions.link_success', true) . ($link_email !== '' ? ' (' . $link_email . ')' : '')];
 }
@@ -47,106 +44,121 @@ foreach ([$error, $zones_error] as $problem) {
 if (!$sub_client_id) {
     $alerts[] = ['info', $this->_('paneldns.admin_actions.not_provisioned', true)];
 }
+include __DIR__ . '/helpers.pdt';
+
+$plan        = $this->_('paneldns.limit_plan', true);
+$zonesUsed   = (int) ($data['usage']['zones'] ?? 0);
+$zoneLimit   = (int) ($data['limits']['zones'] ?? 0);
+$recordLimit = (int) ($data['limits']['records'] ?? 0);
+$status      = (string) ($data['sub_client']['status'] ?? '');
+$share       = $zoneLimit > 0 ? min(100, (int) round($zonesUsed * 100 / $zoneLimit)) : 0;
+
+if ($sub_client_id) { ?>
+<div class="dnsm-hero">
+    <div class="dnsm-hero-top">
+        <span class="dnsm-tile" aria-hidden="true"><?php echo $icon('globe'); ?></span>
+        <div class="dnsm-hero-text">
+            <div class="dnsm-title"><h2><?php echo $say('admin_actions.title') . ' ' . (int) $sub_client_id; ?></h2><?php if ($status !== '') {
+                echo in_array($status, ['active', 'suspended'], true) ? $pill($status) : '<span class="dnsm-pill">' . $this->Html->safe($status) . '</span>';
+            } ?></div>
+        </div>
+        <?php if ($panel_url !== null) { ?>
+        <div class="dnsm-actions"><a class="btn btn-primary" target="_blank" rel="noopener noreferrer"
+            href="<?php echo $this->Html->safe($panel_url . '/clients/' . (int) $sub_client_id); ?>"><?php echo $icon('out') . $say('admin_actions.view_in_paneldns'); ?></a></div>
+        <?php } ?>
+    </div>
+</div>
+<?php }
 
 foreach ($alerts as [$level, $text]) { ?>
 <div class="alert alert-<?php echo $level; ?>" role="<?php echo $level === 'success' || $level === 'info' ? 'status' : 'alert'; ?>"><?php echo $this->Html->safe($text); ?></div>
 <?php }
 
 if (!$sub_client_id) { ?>
-<h5><?php echo $this->Html->safe($this->_('paneldns.admin_actions.link_heading', true)); ?></h5>
-<p><?php echo $this->Html->safe($this->_('paneldns.admin_actions.link_intro', true)); ?></p>
-<?php
+<section class="dnsm-panel">
+    <h3><?php echo $say('admin_actions.link_heading'); ?></h3>
+    <p><?php echo $say('admin_actions.link_intro'); ?></p>
+    <?php
     // SEC-LINK-03: an explicit link of one service, by PanelDNS ID only.
     $this->Form->create();
     $this->Form->fieldHidden('pdns_admin_action', 'link_existing');
-?>
-    <div class="mb-3">
+    ?>
+    <div class="form-group dnsm-narrow">
         <?php
-        $this->Form->label($this->_('paneldns.admin_actions.link_field_id', true), 'pdns_link_sub_client_id', ['class' => 'form-label']);
+        $this->Form->label($this->_('paneldns.admin_actions.link_field_id', true), 'pdns_link_sub_client_id');
         $this->Form->fieldText('link_sub_client_id', $typed_id, [
             'type' => 'number', 'min' => 1, 'required' => 'required', 'id' => 'pdns_link_sub_client_id', 'class' => 'form-control',
-        ]);
+        ] + ($link_error !== null ? ['aria-describedby' => 'pdns_link_wrong'] : []));
         ?>
     </div>
-    <div class="form-check mb-3">
+    <div class="dnsm-check">
         <?php
-        $this->Form->fieldCheckbox('link_confirm', '1', false, ['id' => 'pdns_link_confirm', 'class' => 'form-check-input', 'required' => 'required']);
-        $this->Form->label($this->_('paneldns.admin_actions.link_confirm', true), 'pdns_link_confirm', ['class' => 'form-check-label']);
+        $this->Form->fieldCheckbox('link_confirm', '1', false, ['id' => 'pdns_link_confirm', 'required' => 'required']);
+        $this->Form->label($this->_('paneldns.admin_actions.link_confirm', true), 'pdns_link_confirm');
         ?>
     </div>
-    <button type="submit" class="btn btn-outline-secondary"><?php echo $this->Html->safe($this->_('paneldns.admin_actions.link_button', true)); ?></button>
+    <?php if ($link_error !== null) { ?>
+    <p class="dnsm-wrong" id="pdns_link_wrong" role="alert"><?php echo $icon('alert'); ?><span><?php echo $this->Html->safe($link_error); ?></span></p>
+    <?php } ?>
+    <div class="dnsm-actions dnsm-submit">
+        <button type="submit" class="btn btn-primary"><?php echo $say('admin_actions.link_button'); ?></button>
+    </div>
+    <?php $this->Form->end(); ?>
+</section>
 <?php
-    $this->Form->end();
     return;
 }
-
-$plan = $this->_('paneldns.limit_plan', true);
 ?>
-<h5><?php echo $this->Html->safe($this->_('paneldns.admin_actions.title', true)); ?></h5>
-<?php if ($data !== null) {
-    $zoneLimit   = (int) ($data['limits']['zones'] ?? 0);
-    $recordLimit = (int) ($data['limits']['records'] ?? 0);
-    $rows = [
-        'field_id'          => $sub_client_id,
-        'field_name'        => $data['sub_client']['name'] ?? '—',
-        'field_email'       => $data['sub_client']['email'] ?? '—',
-        'field_status'      => $data['sub_client']['status'] ?? '—',
-        'field_zones'       => $this->_('paneldns.admin_actions.used_of', true, number_format((int) ($data['usage']['zones'] ?? 0)),
-            $zoneLimit > 0 ? number_format($zoneLimit) : lcfirst($plan)),
+<?php if ($data !== null) { ?>
+<dl class="dnsm-kv dnsm-panel">
+    <div>
+        <dt><?php echo $say('admin_actions.field_zones'); ?></dt>
+        <dd><?php echo $say('admin_actions.used_of', number_format($zonesUsed), $zoneLimit > 0 ? number_format($zoneLimit) : lcfirst($plan)); ?></dd>
+        <?php if ($zoneLimit > 0) { ?>
+        <progress max="100" value="<?php echo $share; ?>"<?php echo $share >= 100 ? ' data-s="warn"' : ''; ?> aria-hidden="true"></progress>
+        <?php } ?>
+    </div>
+    <?php foreach ([
         'field_records'     => number_format((int) ($data['usage']['records'] ?? 0)),
         'field_max_records' => $recordLimit > 0 ? number_format($recordLimit) : $plan,
-    ];
-?>
-<div class="table-responsive">
-    <table class="table table-sm">
-        <tbody>
-            <?php foreach ($rows as $label => $value) { ?>
-            <tr>
-                <th scope="row"><?php echo $this->Html->safe($this->_('paneldns.admin_actions.' . $label, true)); ?></th>
-                <td class="text-break"><?php echo $this->Html->safe($value); ?></td>
-            </tr>
-            <?php } ?>
-        </tbody>
-    </table>
-</div>
-<?php } ?>
-<?php if ($panel_url !== null) { ?>
-<p><a class="btn btn-outline-secondary btn-sm" target="_blank" rel="noopener noreferrer"
-      href="<?php echo $this->Html->safe($panel_url . '/clients/' . (int) $sub_client_id); ?>"><?php echo $this->Html->safe($this->_('paneldns.admin_actions.view_in_paneldns', true)); ?></a></p>
+        'field_name'        => $data['sub_client']['name'] ?? '—',
+        'field_email'       => $data['sub_client']['email'] ?? '—',
+    ] as $label => $value) { ?>
+    <div><dt><?php echo $say('admin_actions.' . $label); ?></dt><dd><?php echo $this->Html->safe($value); ?></dd></div>
+    <?php } ?>
+</dl>
 <?php } ?>
 
 <?php if ($zones_error === null) { ?>
-<h5 class="mt-4"><?php echo $this->Html->safe($zones_total > count($zones)
-    ? $this->_('paneldns.admin_actions.zones_first', true, count($zones), number_format($zones_total))
-    : $this->_('paneldns.admin_actions.zones_heading', true, count($zones))); ?></h5>
+<section class="dnsm-section">
+    <div class="dnsm-head"><h3><?php echo $zones_total > count($zones)
+        ? $say('admin_actions.zones_first', count($zones), number_format($zones_total)) : $say('admin_actions.zones_heading', count($zones)); ?></h3></div>
     <?php if ($zones === []) { ?>
-<p><?php echo $this->Html->safe($this->_('paneldns.admin_actions.zones_empty', true)); ?></p>
+    <div class="dnsm-empty"><p><?php echo $say('admin_actions.zones_empty'); ?></p></div>
     <?php } else { ?>
-<div class="table-responsive">
-    <table class="table table-sm">
-        <thead>
-            <tr>
-                <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.dns.zones_col_name', true)); ?></th>
-                <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.dns.zones_col_status', true)); ?></th>
-                <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.manage.col_options', true)); ?></th>
+    <table class="table dnsm-rows" role="table">
+        <thead role="rowgroup">
+            <tr role="row">
+                <th role="columnheader" scope="col"><?php echo $say('dns.zones_col_name'); ?></th>
+                <th role="columnheader" scope="col"><?php echo $say('dns.zones_col_status'); ?></th>
+                <th role="columnheader" scope="col" class="dnsm-actions-cell"><?php echo $say('manage.col_options'); ?></th>
             </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
             <?php foreach ($zones as $zone) {
-                $colour = ['active' => 'success', 'not_live' => 'danger'][$zone['state']] ?? 'secondary'; ?>
-            <tr>
-                <td class="text-break"><?php if ($panel_url !== null) { ?><a target="_blank" rel="noopener noreferrer"
-                    href="<?php echo $this->Html->safe($panel_url . '/zones/' . (int) ($zone['id'] ?? 0)); ?>"><?php echo $this->Html->safe($zone['name'] ?? ''); ?></a><?php
-                    } else {
-                        echo $this->Html->safe($zone['name'] ?? '');
-                    } ?></td>
-                <td><span class="badge text-bg-<?php echo $colour; ?>"><?php echo $this->Html->safe($zone['state'] === 'other'
-                    ? ($zone['status'] ?? '') : $this->_('paneldns.dns.state_' . $zone['state'], true)); ?></span></td>
-                <td><a class="btn btn-sm btn-outline-secondary" href="<?php echo $this->Html->safe($tab_url . '?pdns_zone=' . (int) ($zone['id'] ?? 0)); ?>"><?php echo $this->Html->safe($this->_('paneldns.admin_actions.notes_link', true)); ?></a></td>
+                $name = $this->Html->safe($zone['name'] ?? ''); ?>
+            <tr role="row">
+                <td role="cell" data-plain><?php if ($panel_url !== null) { ?><a class="dnsm-host" target="_blank" rel="noopener noreferrer"
+                    href="<?php echo $this->Html->safe($panel_url . '/zones/' . (int) ($zone['id'] ?? 0)); ?>"><?php echo $name; ?></a><?php
+                    } else { ?><span class="dnsm-host"><?php echo $name; ?></span><?php } ?></td>
+                <td role="cell" data-plain><?php echo $zone['state'] === 'other'
+                    ? '<span class="dnsm-pill">' . $this->Html->safe($zone['status'] ?? '') . '</span>' : $pill($zone['state']); ?></td>
+                <td role="cell" class="dnsm-actions-cell"><div class="dnsm-actions"><a class="btn btn-sm btn-default" aria-label="<?php echo $say('admin_actions.notes_link') . ': ' . $name; ?>"
+                    href="<?php echo $this->Html->safe($tab_url . '?pdns_zone=' . (int) ($zone['id'] ?? 0)); ?>"><?php echo $icon('edit') . $say('admin_actions.notes_link'); ?></a></div></td>
             </tr>
             <?php } ?>
         </tbody>
     </table>
-</div>
     <?php } ?>
+</section>
 <?php } ?>

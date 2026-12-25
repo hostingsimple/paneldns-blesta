@@ -4,6 +4,57 @@ All notable changes are documented here. Follows [Keep a Changelog](https://keep
 
 ---
 
+## [3.4.0] — 2026-12-25
+
+A new look for the customer's DNS pages and the staff pages, and **the main button for customers now
+opens your DNS portal**. The pages inside Blesta are still there, as **Quick edit**. No settings and no
+saved data change.
+
+### Upgrading from 3.3.x
+
+- **More customers will now see the address of your DNS portal.** If you have not set up your own
+  portal address, do it first: see "Your own portal address" in the README.
+- Copy the files over the old ones and click **Upgrade** on the module.
+- If you changed the module's view files, make your changes again in the new ones.
+
+### Changed
+
+- **The DNS portal comes first (PORTAL-FIRST-01).** **Open DNS Portal** is the main button of every
+  customer page. On a zone's page it opens that zone. The pages inside Blesta come second, as **Quick
+  edit** (was Zones). When the portal does not open, the message offers Quick edit. A suspended
+  account has no portal button on its overview, because the portal does not let it in.
+- **A new look (LOOK-01).** A band names the account or zone, says how it is doing and has the main button.
+  One row of tabs leads to every page of a zone. States are a colour, a dot and a word. Records read
+  as type, name and value, with the zone's own part of a name dimmed. The colours follow your Blesta
+  theme, light or dark. The style reaches only the module's own pages, and nothing is loaded from
+  another website.
+- **On a phone** each line of a list is a block with its buttons below it, and nothing scrolls
+  sideways except the row of tabs. The button to add a record is above the records, and its form
+  opens when it is needed.
+- **Nameservers and DNSSEC have a page of their own (NAMESERVERS-PAGE-01)**, a tab of the zone. DNSSEC was on
+  the records page.
+- **Staff pages.** The service's PanelDNS tab is one card: the sub-client, its state, its use and its
+  zones, with **Open in PanelDNS** as the main button. The server pages and the comments on records
+  have the same look, and fit a phone.
+- Links in bookmarks and emails keep working. Who may do what has not changed.
+
+### Fixed
+
+- **An import says what it can do (IMPORT-ASK-01).** It can replace the records a zone has. The page says so,
+  offers a copy of them first, and needs a tick, which is also checked on the server.
+- **Deleting asks on a page of its own (DELETE-ASK-01).** It names the zone, record or redirect. The
+  question needed JavaScript before, and without it the button deleted at once.
+- **A full account is not offered another zone (LIMIT-01).** It is told how many zones it has used.
+- **Nameservers come with the order of the steps:** first the records, then the nameservers, then the
+  wait.
+- **Every record type is explained** in one sentence.
+- **A message about a field is next to that field (FIELD-ERROR-01)**, and is read out with it.
+- **A zone that is suspended or still being set up says what that means**, not only a zone that is
+  not live.
+- **The name of the staff tab (ADMIN-TAB-01)** is given to Blesta as text, as its developer documentation asks.
+
+---
+
 ## [3.3.0] — 2026-12-25
 
 For Blesta 6 and PHP 8.2 or later. **Read "Upgrading" first: existing packages need their options

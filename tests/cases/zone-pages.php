@@ -54,10 +54,10 @@ return [
             $module = clientModule();
             answers(['GET /api/v1/zones/70/dnssec' => $on, 'POST /api/v1/zones/70/dnssec/parent-check' => data(
                 ['enabled' => true, 'disable_pending' => $going, 'cds' => ['parent_ds' => ['status' => $status]]])]);
-            has('do-dnssec-check', $records($module));
+            has('do-dnssec-check', page($module, ['pdns' => 'nameservers', 'zone_id' => 70]));
             has($text, submit($module, 'do-dnssec-check', ['zone_id' => '70']), $status);
         }
-        hasNot('do-dnssec-check', $records(clientModule()), 'a zone without DNSSEC');
+        hasNot('do-dnssec-check', page(clientModule(), ['pdns' => 'nameservers', 'zone_id' => 70]), 'a zone without DNSSEC');
 
         $module = clientModule([RECORD], ['sub_client_id' => 45]);
         submit($module, 'do-dnssec-check', ['zone_id' => '70']);

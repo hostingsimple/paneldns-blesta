@@ -1,69 +1,65 @@
 <?php
 /**
- * zones.pdt — client area, DNS tab: zone list (?pdns=zones).
+ * zones.pdt — client area, DNS tab: Quick edit, the zone list (?pdns=zones).
  *
  *   $zones      (array)  [{id, name, state}]
  *   $zone_limit (int)    0 = no limit to show
+ *   $full       (string) what to say when there is no room for another zone, else null
  *   $error      (string) set when the zones could not be loaded; the list is then not shown
- *   plus $tab, $tab_url, $flash_messages and $csrf (see client_header.pdt)
+ *   plus what client_header.pdt reads
  */
 include __DIR__ . '/client_header.pdt';
 ?>
-<h4><?php echo $this->Html->safe($this->_('paneldns.dns.zones_heading', true)); ?></h4>
+<div class="dnsm-head">
+    <div>
+        <h2><?php echo $say('dns.zones_heading'); ?></h2>
+        <?php if ($error === null && $zones !== []) { ?>
+        <p class="dnsm-help dnsm-num"><?php echo $zone_limit > 0
+            ? $say('dns.zones_count_of', count($zones), $zone_limit) : $say('dns.zones_count', count($zones)); ?></p>
+        <?php } ?>
+    </div>
+    <?php if ($full === null && $error === null && $zones !== []) { ?>
+    <a class="btn btn-default" href="<?php echo $to(['pdns' => 'zone-create']); ?>"><?php echo $icon('plus') . $say('dns.nav_zone_create'); ?></a>
+    <?php } ?>
+</div>
 
 <?php if ($error !== null) { ?>
 <div class="alert alert-danger" role="alert"><?php echo $this->Html->safe($error); ?></div>
 <?php } elseif ($zones === []) { ?>
-<p><?php echo $this->Html->safe($this->_('paneldns.dns.zones_empty', true)); ?></p>
-<a class="btn btn-primary" href="<?php echo $this->Html->safe($tab_url . '?pdns=zone-create'); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.nav_zone_create', true)); ?></a>
-<?php } else { ?>
-<p><?php echo $this->Html->safe($zone_limit > 0
-    ? $this->_('paneldns.dns.zones_count_of', true, count($zones), $zone_limit)
-    : $this->_('paneldns.dns.zones_count', true, count($zones))); ?></p>
-<div class="table-responsive">
-    <table class="table">
-        <thead>
-            <tr>
-                <?php foreach (['name', 'status', 'actions'] as $column) { ?>
-                <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.dns.zones_col_' . $column, true)); ?></th>
-                <?php } ?>
-            </tr>
-        </thead>
-        <tbody>
-            <?php foreach ($zones as $zone) {
-                $id     = (int) ($zone['id'] ?? 0);
-                $name   = (string) ($zone['name'] ?? '');
-                $colour = ['active' => 'success', 'not_live' => 'warning'][$zone['state']] ?? 'secondary';
-            ?>
-            <tr>
-                <td class="text-break"><a href="<?php echo $this->Html->safe($tab_url . '?pdns=records&zone_id=' . $id); ?>"><?php echo $this->Html->safe($name); ?></a></td>
-                <td><span class="badge badge-<?php echo $colour; ?> bg-<?php echo $colour; ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.state_' . $zone['state'], true)); ?></span></td>
-                <td>
-                    <a class="btn btn-light btn-sm mb-1" href="<?php echo $this->Html->safe($tab_url . '?pdns=records&zone_id=' . $id); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_manage_button', true)); ?></a>
-                    <a class="btn btn-light btn-sm mb-1" href="<?php echo $this->Html->safe($tab_url . '?pdns=zone-export&zone_id=' . $id); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_export_button', true)); ?></a>
-                    <?php
-                    $this->Form->create($tab_url, ['target' => '_blank', 'class' => 'd-inline']);
-                    $this->Form->fieldHidden('csrf', $csrf);
-                    $this->Form->fieldHidden('pdns_action', 'do-open-portal');
-                    $this->Form->fieldHidden('zone_id', $id);
-                    ?>
-                        <button type="submit" class="btn btn-light btn-sm mb-1" title="<?php echo $this->Html->safe($this->_('paneldns.client_usage.portal_note', true)); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_portal_button', true)); ?></button>
-                    <?php $this->Form->end(); ?>
-                    <?php
-                    $this->Form->create($tab_url, [
-                        'class'    => 'd-inline',
-                        'onsubmit' => 'return confirm(' . Paneldns::jsString($this->_('paneldns.dns.zone_delete_confirm', true, $name)) . ');',
-                    ]);
-                    $this->Form->fieldHidden('csrf', $csrf);
-                    $this->Form->fieldHidden('pdns_action', 'do-zone-delete');
-                    $this->Form->fieldHidden('zone_id', $id);
-                    ?>
-                        <button type="submit" class="btn btn-danger btn-sm mb-1"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_delete_button', true)); ?></button>
-                    <?php $this->Form->end(); ?>
-                </td>
-            </tr>
-            <?php } ?>
-        </tbody>
-    </table>
+<div class="dnsm-empty">
+    <p><?php echo $say('dns.zones_empty'); ?></p>
+    <a class="btn btn-default" href="<?php echo $to(['pdns' => 'zone-create']); ?>"><?php echo $icon('plus') . $say('dns.nav_zone_create'); ?></a>
 </div>
+<?php } else { ?>
+    <?php if ($full !== null) { ?>
+<div class="alert alert-info"><?php echo $this->Html->safe($full); ?></div>
+    <?php } ?>
+<table class="table dnsm-rows" role="table">
+    <thead role="rowgroup">
+        <tr role="row">
+            <th role="columnheader" scope="col"><?php echo $say('dns.zones_col_name'); ?></th>
+            <th role="columnheader" scope="col"><?php echo $say('dns.zones_col_status'); ?></th>
+            <th role="columnheader" scope="col" class="dnsm-actions-cell"><?php echo $say('dns.zones_col_actions'); ?></th>
+        </tr>
+    </thead>
+    <tbody role="rowgroup">
+        <?php foreach ($zones as $item) {
+            $id   = (int) ($item['id'] ?? 0);
+            $name = (string) ($item['name'] ?? '');
+        ?>
+        <tr role="row">
+            <td role="cell" data-plain><a class="dnsm-host" href="<?php echo $to(['pdns' => 'records', 'zone_id' => $id]); ?>"><?php echo $this->Html->safe($name); ?></a></td>
+            <td role="cell" data-plain><?php echo $pill($item['state']); ?></td>
+            <td role="cell" class="dnsm-actions-cell">
+                <div class="dnsm-actions">
+                    <?php $portal($id, 'btn-default btn-sm', $name); ?>
+                    <a class="btn btn-default btn-sm" href="<?php echo $to(['pdns' => 'records', 'zone_id' => $id]); ?>" aria-label="<?php echo $say('dns.zone_manage_button') . ': ' . $this->Html->safe($name); ?>"><?php echo $icon('list') . $say('dns.zone_manage_button'); ?></a>
+                    <a class="btn btn-default btn-sm" href="<?php echo $to(['pdns' => 'zone-export', 'zone_id' => $id]); ?>" aria-label="<?php echo $say('dns.zone_export_button') . ': ' . $this->Html->safe($name); ?>"><?php echo $icon('down') . $say('dns.zone_export_button'); ?></a>
+                    <a class="btn btn-sm dnsm-quiet" href="<?php echo $to(['pdns' => 'zone-delete', 'zone_id' => $id]); ?>" aria-label="<?php echo $say('dns.zone_delete_button') . ': ' . $this->Html->safe($name); ?>"><?php echo $icon('trash') . $say('dns.zone_delete_button'); ?></a>
+                </div>
+            </td>
+        </tr>
+        <?php } ?>
+    </tbody>
+</table>
 <?php } ?>

@@ -50,7 +50,7 @@ return [
         same([], $save($module), 'a refused token is not');
         $vars = [];
         $page = $module->manageModule((object) ['id' => 9, 'name' => 'PanelDNS', 'rows' => $module->testRows, 'groups' => []], $vars);
-        hasNot('alert', $page, 'the server list');
+        hasNot('alert', bare($page), 'the server list');
     },
 
     'the server list warns about an expiring token and a missing default DNS server' => function () {

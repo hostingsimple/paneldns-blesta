@@ -1232,9 +1232,7 @@ class Paneldns extends Module
     {
         $id = $this->getSubClientId($service);
         if (!$id) {
-            $view = $this->moduleView('tab_client_usage');
-            $view->set('not_provisioned', true);
-            return $view->fetch();
+            return $this->dressed('<div class="alert alert-info" role="status">' . $this->h($this->t('client_usage.not_provisioned')) . '</div>');
         }
 
         $row       = $this->getModuleRow();
@@ -1252,8 +1250,10 @@ class Paneldns extends Module
             'url'     => $this->base_uri . 'services/manage/' . $serviceId . '/tabClientUsage/',
             'query'   => $get ?? $_GET,
             'form'    => $post ?? $_POST,
-            // What was typed into a form whose action failed, for that form to show again.
+            // What was typed into a form whose action failed, for that form to show again, and
+            // what is wrong with which field: name => message.
             'typed'   => [],
+            'wrong'   => [],
         ];
 
         // RATE-01: check rate limit before any work.
@@ -1297,9 +1297,11 @@ class Paneldns extends Module
         return match ($this->dnsTab->query['pdns'] ?? null) {
             'zones'       => $this->renderZones(),
             'records'     => $this->renderRecords(),
+            'nameservers' => $this->renderNameservers(),
             'zone-create' => $this->renderZoneCreate(),
             'zone-import' => $this->renderZoneImport(),
             'zone-export' => $this->doZoneExport(),
+            'zone-delete', 'record-delete', 'redirect-delete' => $this->renderDelete((string) $this->dnsTab->query['pdns']),
             'redirects'   => $this->renderRedirects(),
             'dmarc'       => $this->renderDmarc(),
             'queries'     => $this->renderQueries(),
@@ -1310,16 +1312,23 @@ class Paneldns extends Module
     /** One sentence and nothing else, for a request that is not carried out at all. */
     private function clientMessage(string $text): string
     {
-        return '<div class="alert alert-danger" role="alert">' . $this->h($text) . '</div>';
+        return $this->dressed('<div class="alert alert-danger" role="alert">' . $this->h($text) . '</div>');
     }
 
-    /** A client-area page: its own variables plus what every page needs. */
+    /**
+     * A client-area page: its own variables plus what every page needs. A page about one zone
+     * sets `zone`; the band at the top then shows that zone's name, state and pages.
+     *
+     * @param string $tab the page of the band or the menu this one belongs to
+     */
     private function clientView(string $name, string $tab, array $vars): string
     {
         $view = $this->moduleView($name);
         foreach ($vars + [
-            'not_provisioned' => false,
             'tab'             => $tab,
+            'zone'            => null,
+            'state'           => isset($vars['zone']) ? $this->zoneState($vars['zone']) : null,
+            'wrong'           => $this->dnsTab->wrong,
             'tab_url'         => $this->dnsTab->url,
             'zone_extras'     => $this->zoneExtras(),
             'typed'           => $this->dnsTab->typed,
@@ -1328,7 +1337,34 @@ class Paneldns extends Module
         ] as $key => $value) {
             $view->set($key, $value);
         }
-        return $view->fetch();
+        return $this->dressed($view->fetch());
+    }
+
+    /**
+     * LOOK-01 (3.4.0): a page with the module's own style and script around it. Both are
+     * printed with the page, so nothing is loaded from anywhere and nothing has to be reachable
+     * in the module's folder. Every rule is under .dnsm, so Blesta's own pages stay as they are.
+     */
+    private function dressed(string $html, string $class = ''): string
+    {
+        return self::lookStart($class) . $html . self::lookEnd();
+    }
+
+    /** The two halves of dressed(), for a view that is inside a box of Blesta's own. */
+    public static function lookStart(string $class = ''): string
+    {
+        return '<div class="' . trim('dnsm ' . $class) . '"><style>' . self::lookFile('css/dns.css') . '</style>';
+    }
+
+    public static function lookEnd(): string
+    {
+        return '<script>' . self::lookFile('js/dns.js') . '</script></div>';
+    }
+
+    /** One of the module's own files, without its comments. */
+    private static function lookFile(string $path): string
+    {
+        return trim((string) preg_replace('~/\*.*?\*/\s*~s', '', (string) file_get_contents(__DIR__ . '/views/default/' . $path)));
     }
 
     // -------------------------------------------------------------------------
@@ -1348,7 +1384,7 @@ class Paneldns extends Module
             $attention = [];
             foreach (array_filter((array) $zones['data'], 'is_array') as $zone) {
                 if ($this->zoneState($zone) !== 'active' && count($attention) < 5) {
-                    $attention[] = ['name' => (string) ($zone['name'] ?? ''), 'state' => $this->zoneState($zone)];
+                    $attention[] = ['id' => (int) ($zone['id'] ?? 0), 'name' => (string) ($zone['name'] ?? ''), 'state' => $this->zoneState($zone)];
                 }
             }
             return ['data' => $summary, 'attention' => $attention];
@@ -1385,19 +1421,20 @@ class Paneldns extends Module
         }
 
         // limits.zones 0 = the reseller's own plan decides, shown as a plain count.
+        $limit = (int) ($this->accountSummary()['limits']['zones'] ?? 0);
         return $this->clientView('zones', 'zones', [
             'zones'      => $zones,
-            'zone_limit' => (int) ($this->accountSummary()['limits']['zones'] ?? 0),
+            'zone_limit' => $limit,
+            'full'       => $limit > 0 && count($zones) >= $limit ? $this->t('dns.error_quota_exceeded', count($zones), $limit) : null,
             'error'      => $resp['ok'] ? null : $this->t('dns.flash_error_load_zones'),
         ]);
     }
 
     private function renderRecords(): string
     {
-        $zone = $this->fetchOwnZone((int) ($this->dnsTab->query['zone_id'] ?? 0));
-        if (!$zone) {
-            $this->flash($this->dnsTab->id, 'error', $this->t('dns.flash_error_zone_not_found'));
-            return $this->renderZones();
+        $zone = $this->pageZone();
+        if (is_string($zone)) {
+            return $zone;
         }
         $zoneId = (int) $zone['id'];
 
@@ -1428,9 +1465,8 @@ class Paneldns extends Module
             }
         }
 
-        return $this->clientView('records', 'zones', [
+        return $this->clientView('records', 'records', [
             'zone'          => $zone,
-            'state'         => $this->zoneState($zone),
             'records'       => $records,
             'error'         => $resp['ok'] ? null : $this->t('dns.flash_error_load_records'),
             'record_total'  => $total,
@@ -1438,17 +1474,95 @@ class Paneldns extends Module
             'search'        => $search,
             'editing'       => $editing,
             'form'          => $this->recordForm($editing),
+            // Open when there is something in it to see: a type that was chosen, a record to
+            // change, a form that came back, or a zone that still needs its first record.
+            'form_open'     => $editing !== null || $this->dnsTab->typed !== [] || $this->queryText('type') !== '' || ($resp['ok'] && $total === 0),
             'expiry'        => $this->zoneExpiry($zoneId),
-            // ZONE-NS-01 (3.3.0): the zone's own nameservers when PanelDNS gives them (an
-            // empty list = not known yet); an older PanelDNS has no such key.
-            'nameservers'   => is_array($zone['nameservers'] ?? null)
-                ? array_values(array_filter($zone['nameservers'], 'is_string'))
-                : $this->accountNameservers(),
-            'dnssec'        => $this->fetchDnssecStatus($zoneId),
+            'nameservers'   => $this->zoneNameservers($zone),
             'allowed_types' => self::ALLOWED_RECORD_TYPES,
             'ttl_min'       => self::TTL_MIN,
             'ttl_max'       => self::TTL_MAX,
         ]);
+    }
+
+    /** NAMESERVERS-PAGE-01 (3.4.0): how to point a domain here, step by step, and its DNSSEC. */
+    private function renderNameservers(): string
+    {
+        $zone = $this->pageZone();
+        if (is_string($zone)) {
+            return $zone;
+        }
+        return $this->clientView('nameservers', 'nameservers', [
+            'zone'        => $zone,
+            'nameservers' => $this->zoneNameservers($zone),
+            'dnssec'      => $this->fetchDnssecStatus((int) $zone['id']),
+        ]);
+    }
+
+    /**
+     * ZONE-NS-01 (3.3.0): the zone's own nameservers when PanelDNS gives them (an empty list =
+     * not known yet); an older PanelDNS has no such key.
+     *
+     * @return string[]
+     */
+    private function zoneNameservers(array $zone): array
+    {
+        return is_array($zone['nameservers'] ?? null)
+            ? array_values(array_filter($zone['nameservers'], 'is_string'))
+            : $this->accountNameservers();
+    }
+
+    /**
+     * DELETE-ASK-01 (3.4.0): the page that says what will be deleted, with the form that does
+     * it. The question was a pop-up of the browser, which is not there without JavaScript.
+     *
+     * @param string $what zone-delete, record-delete or redirect-delete
+     */
+    private function renderDelete(string $what): string
+    {
+        $zone = $this->pageZone();
+        if (is_string($zone)) {
+            return $zone;
+        }
+
+        $zoneId = (int) $zone['id'];
+        $vars   = ['zone' => $zone, 'what' => $what, 'record' => null, 'redirect' => null];
+        if ($what === 'record-delete') {
+            $id     = (int) ($this->dnsTab->query['record'] ?? 0);
+            $here   = ['pdns' => 'records', 'zone_id' => $zoneId];
+            $record = $this->zoneRecord($zoneId, $id);
+            if ($record === null) {
+                return $this->failed($this->t('dns.flash_error_record_not_found'), $here);
+            }
+            $locked = $this->recordLock($record);
+            if ($locked !== null) {
+                return $this->failed($locked, $here);
+            }
+            $vars['record'] = ['id' => $id] + $record;
+        }
+        if ($what === 'redirect-delete') {
+            $redirect = $this->redirectLimit() > 0 ? $this->zoneRedirect($zoneId, (int) ($this->dnsTab->query['redirect'] ?? 0)) : null;
+            if ($redirect === null) {
+                return $this->failed($this->t('dns.error_redirect_not_found'), ['pdns' => 'redirects', 'zone_id' => $zoneId]);
+            }
+            $vars['redirect'] = $redirect;
+        }
+        return $this->clientView('delete', $what === 'redirect-delete' ? 'redirects' : 'records', $vars);
+    }
+
+    /** One record of a zone, or null. */
+    private function zoneRecord(int $zoneId, int $recordId): ?array
+    {
+        $resp = $recordId > 0 ? $this->dnsTab->api->get("/api/v1/zones/{$zoneId}/records/{$recordId}") : ['ok' => false];
+        return !empty($resp['ok']) && is_array($resp['data'] ?? null) ? $resp['data'] : null;
+    }
+
+    /** SEC-OWN: one redirect, read again and in this zone, or null. A parked page is the reseller's own. */
+    private function zoneRedirect(int $zoneId, int $id): ?array
+    {
+        $resp  = $id > 0 ? $this->dnsTab->api->get("/api/v1/url-redirects/{$id}") : ['ok' => false];
+        $found = !empty($resp['ok']) && is_array($resp['data'] ?? null) ? $resp['data'] : [];
+        return (int) ($found['zone_id'] ?? 0) === $zoneId && ($found['mode'] ?? '') === 'redirect' ? ['id' => $id] + $found : null;
     }
 
     /** One text value of the page's address, trimmed and at most 100 characters. */
@@ -1583,7 +1697,7 @@ class Paneldns extends Module
                 $editing = $redirect;
             }
         }
-        return $this->clientView('redirects', 'zones', [
+        return $this->clientView('redirects', 'redirects', [
             'zone'      => $zone,
             'redirects' => $list,
             'limit'     => $this->redirectLimit(),
@@ -1648,7 +1762,7 @@ class Paneldns extends Module
             return ['counts' => $counts, 'sources' => $sources];
         });
 
-        return $this->clientView('dmarc', 'zones', ['zone' => $zone, 'report' => $report]);
+        return $this->clientView('dmarc', 'dmarc', ['zone' => $zone, 'report' => $report]);
     }
 
     /**
@@ -1685,12 +1799,27 @@ class Paneldns extends Module
             return ['hours' => (int) ($data['hours'] ?? 24), 'counts' => $counts, 'types' => $types];
         });
 
-        return $this->clientView('queries', 'zones', ['zone' => $zone, 'totals' => $totals]);
+        return $this->clientView('queries', 'queries', ['zone' => $zone, 'totals' => $totals]);
     }
 
     private function renderZoneCreate(): string
     {
-        return $this->clientView('zone_create', 'zone-create', []);
+        // LIMIT-01 (3.4.0): no form when there is no room for another zone. The kept answer can
+        // be minutes old, so "full" is asked again.
+        if ($this->zoneLimitReached() !== null) {
+            $this->forgetCached();
+        }
+        return $this->clientView('zone_create', 'zones', ['full' => $this->zoneLimitReached()]);
+    }
+
+    /** What to tell a customer who has used all their zones, or null while there is room. */
+    private function zoneLimitReached(): ?string
+    {
+        // QUOTA-KEYS-01: limits.zones 0 = the reseller's own plan decides, which PanelDNS enforces.
+        $summary = $this->accountSummary();
+        $used    = (int) ($summary['usage']['zones']  ?? 0);
+        $limit   = (int) ($summary['limits']['zones'] ?? 0);
+        return $limit > 0 && $used >= $limit ? $this->t('dns.error_quota_exceeded', $used, $limit) : null;
     }
 
     private function renderZoneImport(): string
@@ -1731,11 +1860,17 @@ class Paneldns extends Module
         return $this->renderPage();
     }
 
-    /** After an action that failed: the page again, with a message and what was typed. */
-    private function failed(string $message, array $query): string
+    /**
+     * After an action that failed: the page again, with a message and what was typed.
+     *
+     * FIELD-ERROR-01 (3.4.0): `$field` is the input the message is about, if it is about one;
+     * the message is then shown there too.
+     */
+    private function failed(string $message, array $query, string $field = ''): string
     {
         $this->flash($this->dnsTab->id, 'error', $message);
         $this->dnsTab->typed = array_filter($this->dnsTab->form, 'is_string');
+        $this->dnsTab->wrong = $field !== '' ? [$field => $message] : [];
         $this->dnsTab->query = $query;
         return $this->renderPage();
     }
@@ -1773,16 +1908,18 @@ class Paneldns extends Module
      *
      * PORTAL-ZONE-01 (3.3.0): the button next to a zone posts its `zone_id`, and the portal
      * opens on that zone. The zone is read from PanelDNS first and must be this account's.
+     *
+     * PORTAL-FIRST-01 (3.4.0): this is the main button now. When it does not work, the page
+     * that says so offers Quick edit, which does the same work here in Blesta.
      */
     private function doOpenPortal(): string
     {
-        $page   = [];
+        $zone   = null;
         $zoneId = null;
         if (isset($this->dnsTab->form['zone_id'])) {
-            $page = ['pdns' => 'zones'];
             $zone = $this->fetchOwnZone((int) $this->field('zone_id'));
             if (!$zone) {
-                return $this->failed($this->t('dns.flash_error_zone_not_found'), $page);
+                return $this->failed($this->t('dns.flash_error_zone_not_found'), ['pdns' => 'zones']);
             }
             $zoneId = (int) $zone['id'];
         }
@@ -1801,9 +1938,10 @@ class Paneldns extends Module
         }
         // The zone was moved or deleted between the check above and this call.
         if (($resp['reason'] ?? null) === 'zone_not_of_sub_client') {
-            return $this->failed($this->t('dns.flash_error_zone_not_found'), $page);
+            return $this->failed($this->t('dns.flash_error_zone_not_found'), ['pdns' => 'zones']);
         }
-        return $this->failed($this->t($refused ? 'client_usage.sso_refused' : 'client_usage.sso_unavailable'), $page);
+        $this->flash($this->dnsTab->id, 'error', $this->t($refused ? 'client_usage.sso_refused' : 'client_usage.sso_unavailable'));
+        return $this->clientView('portal_failed', 'overview', ['wanted' => $zone, 'again' => !$refused]);
     }
 
     /**
@@ -1839,16 +1977,14 @@ class Paneldns extends Module
 
         $nameError = $this->validateZoneName($name);
         if ($nameError !== null) {
-            return $this->failed($nameError, $here);
+            return $this->failed($nameError, $here, 'zone_name');
         }
 
-        // QUOTA-01 / QUOTA-KEYS-01: say "limit reached" before asking. limits.zones 0 = the
-        // reseller's own plan decides, which PanelDNS enforces.
-        $summary = $this->accountSummary(); // Fresh: every action starts by forgetting the kept one.
-        $used    = (int) ($summary['usage']['zones']  ?? 0);
-        $limit   = (int) ($summary['limits']['zones'] ?? 0);
-        if ($limit > 0 && $used >= $limit) {
-            return $this->failed($this->t('dns.error_quota_exceeded', $used, $limit), $here);
+        // QUOTA-01: say "limit reached" before asking. Fresh: every action starts by forgetting
+        // the kept answers.
+        $full = $this->zoneLimitReached();
+        if ($full !== null) {
+            return $this->failed($full, $here);
         }
 
         $made = $this->createZone($this->dnsTab->api, $this->dnsTab->account, $this->dnsTab->package, $this->dnsTab->id, $name);
@@ -1961,7 +2097,7 @@ class Paneldns extends Module
             $record  = $this->completeRecord(['name' => $parts[0], 'type' => $type, 'content' => $content, 'ttl' => '', 'priority' => $priority], $zoneName);
             $problem = $this->recordProblem($record);
             if ($problem !== null) {
-                return ['records' => $records, 'error' => $this->t('!error.default_records.line', $i + 1, $problem)];
+                return ['records' => $records, 'error' => $this->t('!error.default_records.line', $i + 1, $problem[1])];
             }
             $records[] = $record;
         }
@@ -1995,15 +2131,20 @@ class Paneldns extends Module
         // SEC-H9: ownership check BEFORE size cap.
         $zone = $this->fetchOwnZone((int) $this->field('zone_id'));
         if (!$zone) {
-            return $this->failed($this->t('dns.error_zone_id_required'), $here);
+            return $this->failed($this->t('dns.error_zone_id_required'), $here, 'zone_id');
         }
         if ($text === '') {
-            return $this->failed($this->t('dns.error_bind_text_required'), $here);
+            return $this->failed($this->t('dns.error_bind_text_required'), $here, 'bind_text');
         }
         // SEC-M03 / IMPORT-API-01: PanelDNS counts characters. Refuse a longer file here with
         // a clear message instead of sending it for a 422.
         if (mb_strlen($text, 'UTF-8') > self::IMPORT_MAX_CHARS) {
-            return $this->failed($this->t('dns.error_bind_text_too_large', number_format(self::IMPORT_MAX_CHARS)), $here);
+            return $this->failed($this->t('dns.error_bind_text_too_large', number_format(self::IMPORT_MAX_CHARS)), $here, 'bind_text');
+        }
+        // IMPORT-ASK-01 (3.4.0): an import can replace the records a zone has now. The form
+        // says so, and nothing is sent until the customer has ticked that they know.
+        if ($this->field('import_confirm') !== '1') {
+            return $this->failed($this->t('dns.error_import_confirm'), $here, 'import_confirm');
         }
 
         // IMPORT-API-01: the field is `zone_file`.
@@ -2037,7 +2178,7 @@ class Paneldns extends Module
         $here   += ['type' => $record['type']];
         $problem = $this->recordProblem($record);
         if ($problem !== null) {
-            return $this->failed($problem, $here);
+            return $this->failed($problem[1], $here, $problem[0]);
         }
 
         $resp = $this->dnsTab->api->post('/api/v1/zones/' . (int) $zone['id'] . '/records', $this->recordPayload($record));
@@ -2058,7 +2199,7 @@ class Paneldns extends Module
         $here    = ['pdns' => 'records', 'zone_id' => $zoneId, 'edit' => $recordId, 'type' => $record['type']];
         $problem = $this->recordProblem($record);
         if ($problem !== null) {
-            return $this->failed($problem, $here);
+            return $this->failed($problem[1], $here, $problem[0]);
         }
 
         $resp = $this->dnsTab->api->patch("/api/v1/zones/{$zoneId}/records/{$recordId}", $this->recordPayload($record));
@@ -2099,12 +2240,12 @@ class Paneldns extends Module
         $zoneId   = (int) $zone['id'];
         $recordId = (int) $this->field('record_id');
         $here     = ['pdns' => 'records', 'zone_id' => $zoneId];
-        $resp     = $recordId > 0 ? $this->dnsTab->api->get("/api/v1/zones/{$zoneId}/records/{$recordId}") : ['ok' => false];
-        if (empty($resp['ok']) || !is_array($resp['data'] ?? null)) {
+        $record   = $this->zoneRecord($zoneId, $recordId);
+        if ($record === null) {
             return $this->failed($this->t('dns.flash_error_record_not_found'), $here);
         }
 
-        $locked = $this->recordLock($resp['data']);
+        $locked = $this->recordLock($record);
         return $locked === null ? [$zoneId, $recordId, (string) ($zone['name'] ?? '')] : $this->failed($locked, $here);
     }
 
@@ -2138,7 +2279,7 @@ class Paneldns extends Module
         }
 
         $enable = $this->field('enable') === '1';
-        $here   = ['pdns' => 'records', 'zone_id' => (int) $zone['id']];
+        $here   = ['pdns' => 'nameservers', 'zone_id' => (int) $zone['id']];
         $resp   = $this->dnsTab->api->post('/api/v1/zones/' . (int) $zone['id'] . '/dnssec', ['enable' => $enable]);
         if (!$resp['ok']) {
             return $this->failed($this->customerError($resp, $enable
@@ -2164,7 +2305,7 @@ class Paneldns extends Module
             return $this->failed($this->t('dns.flash_error_zone_not_found'), ['pdns' => 'zones']);
         }
 
-        $here = ['pdns' => 'records', 'zone_id' => (int) $zone['id']];
+        $here = ['pdns' => 'nameservers', 'zone_id' => (int) $zone['id']];
         $resp = $this->dnsTab->api->post('/api/v1/zones/' . (int) $zone['id'] . '/dnssec/parent-check');
         if (!$resp['ok']) {
             return $this->failed($this->customerError($resp, 'dns.flash_error_dnssec_check_failed'), $here);
@@ -2218,11 +2359,11 @@ class Paneldns extends Module
         }
         if ($zoneName === '' || strlen($host) > 253
             || preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/', $host) !== 1) {
-            return $this->failed($this->t('dns.error_redirect_host'), $here);
+            return $this->failed($this->t('dns.error_redirect_host'), $here, 'host');
         }
         $problem = $this->redirectTargetProblem($host);
         if ($problem !== null) {
-            return $this->failed($problem, $here);
+            return $this->failed($problem[1], $here, $problem[0]);
         }
 
         $existing = $this->zoneRedirects($zoneId);
@@ -2233,7 +2374,7 @@ class Paneldns extends Module
             return $this->failed($this->t('dns.error_redirect_limit', $this->redirectLimit()), $here);
         }
         if (!$this->isInNoOtherZone($host, $zoneName)) {
-            return $this->failed($this->t('dns.error_redirect_not_here'), $here);
+            return $this->failed($this->t('dns.error_redirect_not_here'), $here, 'host');
         }
 
         $resp = $this->dnsTab->api->post('/api/v1/url-redirects', $this->redirectPayload() + [
@@ -2265,7 +2406,7 @@ class Paneldns extends Module
         $here    = ['pdns' => 'redirects', 'zone_id' => $zoneId, 'edit' => $id];
         $problem = $this->redirectTargetProblem((string) ($redirect['hostname'] ?? ''));
         if ($problem !== null) {
-            return $this->failed($problem, $here);
+            return $this->failed($problem[1], $here, $problem[0]);
         }
 
         $resp = $this->dnsTab->api->patch("/api/v1/url-redirects/{$id}", $this->redirectPayload() + ['enabled' => $this->field('enabled') === '1']);
@@ -2302,13 +2443,11 @@ class Paneldns extends Module
             return $zone;
         }
 
-        $zoneId = (int) $zone['id'];
-        $id     = (int) $this->field('redirect_id');
-        $resp   = $id > 0 ? $this->dnsTab->api->get("/api/v1/url-redirects/{$id}") : ['ok' => false];
-        $found  = !empty($resp['ok']) && is_array($resp['data'] ?? null) ? $resp['data'] : [];
+        $zoneId   = (int) $zone['id'];
+        $redirect = $this->zoneRedirect($zoneId, (int) $this->field('redirect_id'));
 
-        return (int) ($found['zone_id'] ?? 0) === $zoneId && ($found['mode'] ?? '') === 'redirect'
-            ? [$zoneId, ['id' => $id] + $found]
+        return $redirect !== null
+            ? [$zoneId, $redirect]
             : $this->failed($this->t('dns.error_redirect_not_found'), ['pdns' => 'redirects', 'zone_id' => $zoneId]);
     }
 
@@ -2339,18 +2478,19 @@ class Paneldns extends Module
         return true;
     }
 
-    private function redirectTargetProblem(string $host): ?string
+    /** @return array{string, string}|null the input that is wrong and what to say, or null */
+    private function redirectTargetProblem(string $host): ?array
     {
         $url   = $this->field('target_url');
         $parts = strlen($url) <= self::REDIRECT_TARGET_MAX && preg_match('/[\s\\\\\x00-\x1F\x7F]/', $url) !== 1 ? parse_url($url) : false;
         if (!is_array($parts) || !in_array(strtolower((string) ($parts['scheme'] ?? '')), ['http', 'https'], true)
             || ($parts['host'] ?? '') === '' || isset($parts['user']) || isset($parts['pass'])) {
-            return $this->t('dns.error_redirect_target', self::REDIRECT_TARGET_MAX);
+            return ['target_url', $this->t('dns.error_redirect_target', self::REDIRECT_TARGET_MAX)];
         }
         if (strcasecmp(rtrim($parts['host'], '.'), $host) === 0) {
-            return $this->t('dns.error_redirect_loop');
+            return ['target_url', $this->t('dns.error_redirect_loop')];
         }
-        return in_array($this->field('status_code'), self::REDIRECT_CODES, true) ? null : $this->t('dns.error_redirect_code');
+        return in_array($this->field('status_code'), self::REDIRECT_CODES, true) ? null : ['status_code', $this->t('dns.error_redirect_code')];
     }
 
     private function redirectPayload(): array
@@ -2407,9 +2547,9 @@ class Paneldns extends Module
 
     public function getAdminTabs($package): array
     {
-        return [
-            'tabAdminActions' => ['name' => $this->t('tab_admin_actions'), 'icon' => 'bi bi-globe'],
-        ];
+        // ADMIN-TAB-01 (3.4.0): the staff area prints this value as the tab's name, so it is text.
+        // An array, as the client area takes, read "Array".
+        return ['tabAdminActions' => $this->t('tab_admin_actions')];
     }
 
     /**
@@ -2490,7 +2630,7 @@ class Paneldns extends Module
         foreach ($vars as $key => $value) {
             $view->set($key, $value);
         }
-        return $view->fetch();
+        return $this->dressed($view->fetch(), 'dnsm-staff');
     }
 
     /** https://github.com/blesta/module-pterodactyl (tab_actions.pdt) */
@@ -2539,7 +2679,7 @@ class Paneldns extends Module
         foreach ($vars as $key => $value) {
             $view->set($key, $value);
         }
-        return $view->fetch();
+        return $this->dressed($view->fetch(), 'dnsm-staff');
     }
 
     /** Null when the note was saved, else why not. */
@@ -3170,39 +3310,60 @@ class Paneldns extends Module
         return $parts;
     }
 
-    /** @return string|null What is wrong with a record, for the person who typed it, or null. */
-    private function recordProblem(array $record): ?string
+    /** @return array{string, string}|null The input that is wrong ('' = the whole record) and what to say, or null. */
+    private function recordProblem(array $record): ?array
     {
         ['name' => $name, 'type' => $type, 'content' => $content, 'ttl' => $ttl, 'priority' => $priority] = $record;
 
         // SEC-M02: allowlist record type.
         if (!in_array($type, self::ALLOWED_RECORD_TYPES, true)) {
-            return $this->t('dns.error_record_type_invalid');
+            return ['', $this->t('dns.error_record_type_invalid')];
         }
         if (strlen($name) > 253 || preg_match('/[\x00-\x20\x7F]/', $name)) {
-            return $this->t('dns.error_record_name_invalid');
+            return ['name', $this->t('dns.error_record_name_invalid')];
         }
         // Content: ≤4096 chars, no control characters (injection risk in zone files).
         if ($content === '' || strlen($content) > 4096 || preg_match('/[\x00-\x08\x0A-\x1F\x7F]/', $content)) {
-            return $this->t('dns.error_record_content_invalid');
+            return ['content', $this->t('dns.error_record_content_invalid')];
         }
         if ($ttl !== '' && (!ctype_digit($ttl) || (int) $ttl < self::TTL_MIN || (int) $ttl > self::TTL_MAX)) {
-            return $this->t('dns.error_record_ttl', self::TTL_MIN, self::TTL_MAX);
+            return ['ttl', $this->t('dns.error_record_ttl', self::TTL_MIN, self::TTL_MAX)];
         }
         if (($priority === '' && $type === 'MX') || ($priority !== '' && (!ctype_digit($priority) || (int) $priority > 65535))) {
-            return $this->t('dns.error_record_priority');
+            return ['priority', $this->t('dns.error_record_priority')];
         }
 
         // The value itself. PanelDNS checks it too; these answers are in the reader's language.
         return match (true) {
-            $type === 'A'    => filter_var($content, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? null : $this->t('dns.error_record_ipv4'),
-            $type === 'AAAA' => filter_var($content, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? null : $this->t('dns.error_record_ipv6'),
+            $type === 'A'    => filter_var($content, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? null : ['content', $this->t('dns.error_record_ipv4')],
+            $type === 'AAAA' => filter_var($content, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? null : ['content', $this->t('dns.error_record_ipv6')],
             in_array($type, self::HOST_TYPES, true) => preg_match('/^[a-z0-9_][a-z0-9_.-]*$/i', $content) === 1
-                && !filter_var(rtrim($content, '.'), FILTER_VALIDATE_IP) ? null : $this->t('dns.error_record_host'),
+                && !filter_var(rtrim($content, '.'), FILTER_VALIDATE_IP) ? null : ['content', $this->t('dns.error_record_host')],
             isset(self::RECORD_LAYOUT[$type]) => preg_match(self::RECORD_LAYOUT[$type][1], $content) === 1
-                ? null : $this->t('dns.error_record_parts'),
+                ? null : [$this->wrongPart($type), $this->t('dns.error_record_parts')],
             default => null,
         };
+    }
+
+    /** The first input of a posted record that cannot be right, or '' when none stands out. */
+    private function wrongPart(string $type): string
+    {
+        if ($this->dnsTab === null || isset($this->dnsTab->form['content'])) {
+            return 'content';
+        }
+        foreach (array_keys(self::RECORD_FIELDS[$type]) as $name) {
+            $value = $this->field($name);
+            $right = match (true) {
+                in_array($name, ['priority', 'params', 'letters', 'service', 'regexp'], true) => true,
+                isset(self::RECORD_NUMBERS[$name]) => preg_match('/^\d{1,5}$/', $value) === 1,
+                $name === 'data'                   => preg_match('/^[0-9a-f]{4,}$/i', $value) === 1 && ($type !== 'SSHFP' || strlen($value) >= 40),
+                default                            => $value !== '' && preg_match('/[\s"]/', $value) !== 1,
+            };
+            if (!$right) {
+                return $name;
+            }
+        }
+        return '';
     }
 
     /**
@@ -3685,20 +3846,6 @@ class Paneldns extends Module
             $this->log('storeServiceField', $key . ': ' . $e->getMessage(), 'output', false);
             return false;
         }
-    }
-
-    /**
-     * JS-ESC-01 (3.2.3): a value as a JavaScript string literal, quotes included, for the
-     * views' confirm() handlers. The JSON_HEX_* flags turn < > ' " & into unicode escapes,
-     * so the literal can close neither a string, an attribute nor a <script>. Inside an
-     * HTML attribute, HTML-escape the result too: the browser decodes the attribute before
-     * JavaScript sees it.
-     */
-    public static function jsString(string $v): string
-    {
-        $json = json_encode($v, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP
-            | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
-        return $json === false ? '""' : $json;
     }
 
     /**

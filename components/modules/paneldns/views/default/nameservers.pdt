@@ -1,0 +1,64 @@
+<?php
+/**
+ * nameservers.pdt — client area, DNS tab: how to point a domain here, and its DNSSEC
+ * (?pdns=nameservers&zone_id=N).
+ *
+ *   $nameservers (string[])
+ *   $dnssec      (array)    {enabled, disable_pending, ds_records} or null
+ *   plus what client_header.pdt reads. A zone that is not live gets the note at the top alone.
+ */
+include __DIR__ . '/client_header.pdt';
+
+if ($state === 'not_live') {
+    return;
+}
+$signing = $dnssec === null ? null : (!$dnssec['enabled'] ? 'disabled' : ($dnssec['disable_pending'] ? 'pending' : 'enabled'));
+?>
+<section class="dnsm-panel">
+    <h3><?php echo $say('client_usage.connect_heading'); ?></h3>
+    <?php include __DIR__ . '/client_nameservers.pdt'; ?>
+</section>
+
+<section class="dnsm-panel dnsm-section">
+    <div class="dnsm-ph">
+        <h3><?php echo $say('dns.dnssec_heading'); ?></h3>
+        <?php if ($signing !== null) { ?>
+        <span class="dnsm-pill" data-s="<?php echo ['disabled' => 'mute', 'pending' => 'warn', 'enabled' => 'ok'][$signing]; ?>"><?php echo $say('dns.dnssec_status_' . $signing); ?></span>
+        <?php } ?>
+    </div>
+    <?php if ($signing === null) { ?>
+    <p><?php echo $say('dns.dnssec_unavailable'); ?></p>
+    <?php } elseif ($signing === 'disabled') { ?>
+    <p><?php echo $say('dns.dnssec_about'); ?></p>
+    <?php $open('do-dnssec-toggle', ['zone_id' => $zoneId, 'enable' => '1']); ?>
+        <button type="submit" class="btn btn-default"><?php echo $icon('shield') . $say('dns.dnssec_enable_button'); ?></button>
+    <?php $this->Form->end(); ?>
+    <?php } else { ?>
+        <?php if ($signing === 'pending' || $dnssec['ds_records'] === []) { ?>
+    <p><?php echo $say($signing === 'pending' ? 'dns.dnssec_pending_note' : 'dns.dnssec_ds_none'); ?></p>
+        <?php } else { ?>
+    <p><?php echo $say('dns.dnssec_ds_intro'); ?></p>
+    <ul class="dnsm-ns dnsm-mono">
+            <?php foreach ($dnssec['ds_records'] as $ds) { ?>
+        <li><span><?php echo $this->Html->safe($ds); ?></span></li>
+            <?php } ?>
+    </ul>
+        <?php } ?>
+        <?php $open('do-dnssec-check', ['zone_id' => $zoneId]); ?>
+        <button type="submit" class="btn btn-default"><?php echo $icon('sync') . $say('dns.dnssec_check_button'); ?></button>
+        <?php $this->Form->end(); ?>
+        <?php if ($signing === 'enabled') { ?>
+    <details>
+        <summary><?php echo $icon('turn') . $say('dns.dnssec_disable_button'); ?></summary>
+        <p><?php echo $say('dns.dnssec_disable_confirm'); ?></p>
+        <?php $open('do-dnssec-toggle', ['zone_id' => $zoneId, 'enable' => '0']); ?>
+            <button type="submit" class="btn btn-danger"><?php echo $say('dns.dnssec_disable_button'); ?></button>
+        <?php $this->Form->end(); ?>
+    </details>
+        <?php } elseif ($signing === 'pending') { ?>
+            <?php $open('do-dnssec-toggle', ['zone_id' => $zoneId, 'enable' => '1']); ?>
+        <button type="submit" class="btn btn-default dnsm-gap"><?php echo $icon('shield') . $say('dns.dnssec_enable_button'); ?></button>
+            <?php $this->Form->end(); ?>
+        <?php } ?>
+    <?php } ?>
+</section>

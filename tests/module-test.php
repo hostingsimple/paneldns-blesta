@@ -214,10 +214,16 @@ function dnsAccount(array $records = [RECORD], array $zone = []): void
     }
 }
 
+/** A page without the module's own style and script; any other one stays in, and is seen. */
+function bare(string $page): string
+{
+    return str_replace([strstr(Paneldns::lookStart(), '<style>'), strstr(Paneldns::lookEnd(), '</div>', true)], '', $page);
+}
+
 /** Open a client-area page. */
 function page(TestModule $module, array $query = [], ?object $package = null, ?object $service = null): string
 {
-    return $module->tabClientUsage($package ?? package(), $service ?? service(20, ['sub_client_id' => '44']), $query, []);
+    return bare($module->tabClientUsage($package ?? package(), $service ?? service(20, ['sub_client_id' => '44']), $query, []));
 }
 
 /**
@@ -228,7 +234,7 @@ function submit(TestModule $module, string $action, array $fields, ?object $pack
     page($module, [], $package);
     $form = ['pdns_action' => $action, 'csrf' => $_SESSION['paneldns_csrf_20']] + $fields;
     try {
-        return $module->tabClientUsage($package ?? package(), service(20, ['sub_client_id' => '44']), [], $form);
+        return bare($module->tabClientUsage($package ?? package(), service(20, ['sub_client_id' => '44']), [], $form));
     } catch (Redirected $redirect) {
         ok(str_starts_with($redirect->getMessage(), '/client/services/manage/20/tabClientUsage/?'), 'redirects within the tab: ' . $redirect->getMessage());
         parse_str((string) parse_url($redirect->getMessage(), PHP_URL_QUERY), $query);

@@ -1,0 +1,38 @@
+<?php
+/**
+ * delete.pdt — client area, DNS tab: what is about to be deleted, and the button that does it
+ * (?pdns=zone-delete&zone_id=N, record-delete&zone_id=N&record=N or redirect-delete&zone_id=N&redirect=N).
+ *
+ *   $what     (string) zone-delete, record-delete or redirect-delete
+ *   $record   (array)  {id, name, type, content}, for a record
+ *   $redirect (array)  {id, hostname, target_url}, for a redirect
+ *   plus what client_header.pdt reads
+ */
+include __DIR__ . '/client_header.pdt';
+
+$name = (string) ($zone['name'] ?? '');
+[$text, $fields, $back] = match ($what) {
+    'record-delete'   => [$say('dns.record_delete_ask'), ['record_id' => (int) ($record['id'] ?? 0)], ['pdns' => 'records', 'zone_id' => $zoneId]],
+    'redirect-delete' => [$say('dns.redirect_delete_ask'), ['redirect_id' => (int) ($redirect['id'] ?? 0)], ['pdns' => 'redirects', 'zone_id' => $zoneId]],
+    default           => [$say('dns.zone_delete_confirm', $name), [], ['pdns' => 'records', 'zone_id' => $zoneId]],
+};
+?>
+<section class="dnsm-panel dnsm-narrow">
+    <h3><?php echo $say('dns.' . ['zone-delete' => 'zone_delete_submit', 'record-delete' => 'record_delete_submit', 'redirect-delete' => 'redirect_delete_submit'][$what]); ?></h3>
+    <?php if ($record !== null || $redirect !== null) {
+        $from  = (string) ($record !== null ? ($record['name'] ?? '') : ($redirect['hostname'] ?? ''));
+        $value = (string) ($record !== null ? ($record['content'] ?? '') : ($redirect['target_url'] ?? '')); ?>
+    <p><?php if ($record !== null) { ?><span class="dnsm-type" data-t="<?php echo $this->Html->safe($record['type'] ?? ''); ?>"><?php echo $this->Html->safe($record['type'] ?? ''); ?></span> <?php } ?><span class="dnsm-mono dnsm-host"><?php echo $this->Html->safe($from); ?></span></p>
+    <div class="dnsm-to"><?php echo $icon('arrow'); ?><div class="dnsm-mono"><?php echo $this->Html->safe($value); ?></div></div>
+    <?php } ?>
+    <p class="dnsm-gap"><?php echo $text; ?></p>
+    <?php if ($what === 'zone-delete') { ?>
+    <p><?php echo $say('dns.zone_delete_copy'); ?> <a href="<?php echo $to(['pdns' => 'zone-export', 'zone_id' => $zoneId]); ?>"><?php echo $say('dns.zone_export_button'); ?></a></p>
+    <?php } ?>
+    <?php $open('do-' . $what, ['zone_id' => $zoneId] + $fields); ?>
+        <div class="dnsm-actions dnsm-submit">
+            <button type="submit" class="btn btn-danger"><?php echo $icon('trash') . $say('dns.record_delete_button'); ?></button>
+            <a class="btn btn-default" href="<?php echo $to($back); ?>"><?php echo $say('dns.cancel'); ?></a>
+        </div>
+    <?php $this->Form->end(); ?>
+</section>

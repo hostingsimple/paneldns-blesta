@@ -1,26 +1,103 @@
 <?php
 /**
- * client_header.pdt — the navigation and messages at the top of every client-area page.
+ * client_header.pdt — the top of every client-area page: the menu, the message about the last
+ * action and, on a page about one zone, the band with its name, state and pages.
  * Included by the pages, so it reads their variables:
  *
- *   $tab            (string) the current page: overview, zones, zone-create or zone-import
+ *   $tab            (string) the current page: overview, zones, zone-import, or a page of a zone
  *   $tab_url        (string) the address of this service's DNS tab
  *   $flash_messages (array)  [{type: success|warning|error, msg}], unescaped
+ *   $zone           (array)  {id, name} on a page about one zone, else null
+ *   $state          (string) that zone's state: active, not_live, suspended or other
+ *   $zone_extras    (string[]) that zone's extra pages: redirects, dmarc, queries
+ *   $wrong          (array)  field name => what is wrong with it
+ *   $csrf           (string)
  *
- * The classes are ones both Bootstrap 4 (Blesta 6.0's client area) and 5 have.
+ * PORTAL-FIRST-01: the button that opens the DNS portal is the main one on every page. The
+ * pages here come second, as "Quick edit".
+ *
+ * It also makes the short names the pages use, beside those of helpers.pdt:
+ *   $to    the escaped address of a page of this tab
+ *   $open  the start of a form that changes something
+ *   $fault the message under a field that is wrong
+ *   $mark  the attributes that go with it
+ *   $portal the button that opens the DNS portal, for one zone when it is given its ID
  */
+include __DIR__ . '/helpers.pdt';
+
+$to   = fn (array $query = [], string $hash = ''): string
+    => $this->Html->safe($tab_url . ($query !== [] ? '?' . http_build_query($query) : '') . $hash);
+$open = function (string $action, array $fields = [], array $attributes = []) use ($tab_url, $csrf): void {
+    $this->Form->create($tab_url, $attributes);
+    foreach (['csrf' => $csrf, 'pdns_action' => $action] + $fields as $name => $value) {
+        $this->Form->fieldHidden($name, $value);
+    }
+};
+$fault = function (string $field) use ($wrong, $icon): void {
+    if (isset($wrong[$field])) {
+        echo '<p class="dnsm-wrong" id="pdns_wrong_' . $field . '">' . $icon('alert') . '<span>' . $this->Html->safe($wrong[$field]) . '</span></p>';
+    }
+};
+$mark = static fn (string $field, string $note = ''): array => array_filter([
+    'aria-invalid'     => isset($wrong[$field]) ? 'true' : null,
+    'aria-describedby' => trim((isset($wrong[$field]) ? 'pdns_wrong_' . $field . ' ' : '') . $note),
+]);
+$portal = function (?int $zoneId = null, string $class = 'btn-primary', string $name = '') use ($open, $say, $icon): void {
+    $open('do-open-portal', $zoneId !== null ? ['zone_id' => $zoneId] : [], ['target' => '_blank']); ?>
+    <button type="submit" class="btn <?php echo $class; ?>"<?php echo $name !== '' ? ' aria-label="' . $say('dns.zone_portal_button') . ': ' . $this->Html->safe($name) . '"' : ''; ?> title="<?php echo $say('client_usage.portal_note'); ?>"><?php
+        echo $icon('out') . $say($zoneId !== null ? 'dns.zone_portal_button' : 'client_usage.portal_button');
+    ?></button>
+    <?php $this->Form->end();
+};
+
+$menu = ['overview' => ['home', []], 'zones' => ['edit', ['pdns' => 'zones']], 'zone-import' => ['up', ['pdns' => 'zone-import']]];
+$here = isset($menu[$tab]) ? $tab : 'zones';
 ?>
-<ul class="nav nav-tabs mb-3">
-    <?php foreach (['overview', 'zones', 'zone-create', 'zone-import'] as $item) { ?>
-    <li class="nav-item">
-        <a class="nav-link<?php echo $tab === $item ? ' active' : ''; ?>"<?php echo $tab === $item ? ' aria-current="page"' : ''; ?>
-           href="<?php echo $this->Html->safe($tab_url . ($item === 'overview' ? '' : '?pdns=' . $item)); ?>"><?php
-            echo $this->Html->safe($this->_('paneldns.dns.nav_' . str_replace('-', '_', $item), true));
-        ?></a>
-    </li>
-    <?php } ?>
-</ul>
+<nav class="dnsm-nav" aria-label="<?php echo $say('tab_client_usage'); ?>">
+    <ul>
+        <?php foreach ($menu as $item => [$picture, $query]) { ?>
+        <li><a<?php echo $item === $here ? ' aria-current="page"' : ''; ?> href="<?php echo $to($query); ?>"><?php
+            echo $icon($picture) . $say('dns.nav_' . str_replace('-', '_', $item));
+        ?></a></li>
+        <?php } ?>
+        <?php if ($zone === null && $tab !== 'overview') { ?>
+        <li class="dnsm-last"><?php $portal(); ?></li>
+        <?php } ?>
+    </ul>
+</nav>
 <?php foreach ($flash_messages as $message) {
     $level = ['success' => 'success', 'warning' => 'warning'][$message['type']] ?? 'danger'; ?>
-<div class="alert alert-<?php echo $level; ?>" role="<?php echo $level === 'success' ? 'status' : 'alert'; ?>"><?php echo $this->Html->safe($message['msg']); ?></div>
+<div class="alert alert-<?php echo $level; ?>" role="<?php echo $level === 'success' ? 'status' : 'alert'; ?>" tabindex="-1" data-dnsm-message><?php echo $this->Html->safe($message['msg']); ?></div>
+<?php } ?>
+<?php if ($zone !== null) {
+    $zoneId = (int) $zone['id'];
+    $pages  = ['records' => ['list', 'client_usage.records'], 'nameservers' => ['server', 'dns.nameservers_link']];
+    foreach ($zone_extras as $page) {
+        $pages[$page] = [['redirects' => 'redirect', 'dmarc' => 'mail', 'queries' => 'chart'][$page], 'dns.' . $page . '_link'];
+    }
+?>
+<div class="dnsm-hero dnsm-hero-z">
+    <div class="dnsm-hero-top">
+        <span class="dnsm-tile" aria-hidden="true"><?php echo $icon('globe'); ?></span>
+        <div class="dnsm-hero-text">
+            <div class="dnsm-title"><h2><?php echo $this->Html->safe((string) ($zone['name'] ?? '')); ?></h2><?php echo $pill($state); ?></div>
+        </div>
+    </div>
+    <div class="dnsm-actions"><?php $portal($zoneId); ?></div>
+    <nav class="dnsm-tabs" aria-label="<?php echo $this->Html->safe((string) ($zone['name'] ?? '')); ?>">
+        <ul>
+            <?php foreach ($pages as $page => [$picture, $label]) { ?>
+            <li><a<?php echo $page === $tab ? ' aria-current="page"' : ''; ?> href="<?php echo $to(['pdns' => $page, 'zone_id' => $zoneId]); ?>"><?php echo $icon($picture) . $say($label); ?></a></li>
+            <?php } ?>
+        </ul>
+    </nav>
+</div>
+    <?php // On a phone the note is one line that opens. ?>
+    <?php if ($state !== 'active') { ?>
+<div class="alert alert-warning dnsm-desk"><?php echo $say('dns.state_note_' . $state); ?></div>
+<details class="dnsm-line dnsm-phone" data-s="warn">
+    <summary><?php echo $icon('alert'); ?><span><?php echo $say('dns.state_short_' . $state); ?></span><?php echo $icon('turn'); ?></summary>
+    <p><?php echo $say('dns.state_note_' . $state); ?></p>
+</details>
+    <?php } ?>
 <?php } ?>

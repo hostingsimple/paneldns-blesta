@@ -166,6 +166,12 @@ $lang['paneldns.client_usage.suspended']       = 'A sua conta DNS está suspensa
 $lang['paneldns.client_usage.attention']       = 'Zonas que precisam de atenção';
 $lang['paneldns.client_usage.portal_button']   = 'Abrir o portal DNS';
 $lang['paneldns.client_usage.portal_note']     = 'Abre em uma nova janela, já conectado à sua conta.';
+$lang['paneldns.client_usage.intro'] = 'Controle para onde apontam o seu site e o seu e-mail. O portal DNS tem tudo. Para uma alteração pequena, você pode usar aqui a “Edição rápida”.';
+$lang['paneldns.client_usage.connect_heading'] = 'Conectar o seu domínio';
+$lang['paneldns.client_usage.usage_heading'] = 'O seu uso';
+$lang['paneldns.client_usage.portal_instead'] = 'Você também pode fazer a sua alteração aqui, com a “Edição rápida”.';
+$lang['paneldns.client_usage.portal_instead_zone'] = 'Você também pode alterar %1$s aqui, com a “Edição rápida”.';
+$lang['paneldns.client_usage.portal_again'] = 'Tentar novamente';
 $lang['paneldns.client_usage.sso_unavailable'] = 'Não foi possível abrir o portal DNS. Tente novamente ou entre em contato com o suporte.';
 $lang['paneldns.client_usage.sso_refused']     = 'O portal DNS não está disponível para esta conta. Entre em contato com o suporte.';
 $lang['paneldns.client_usage.not_provisioned'] = 'A sua conta DNS ainda não está configurada. Entre em contato com o suporte se isso não mudar em breve.';
@@ -173,9 +179,50 @@ $lang['paneldns.client_usage.error']           = 'Não foi possível carregar a 
 
 // Navigation
 $lang['paneldns.dns.nav_overview']    = 'Visão geral';
-$lang['paneldns.dns.nav_zones']       = 'Zonas';
+$lang['paneldns.dns.nav_zones']       = 'Edição rápida';
 $lang['paneldns.dns.nav_zone_create'] = 'Adicionar zona';
 $lang['paneldns.dns.nav_zone_import'] = 'Importar';
+
+// Quick edit: a zone's pages, the nameserver steps and the record types
+$lang['paneldns.dns.nameservers_link'] = 'Servidores de nomes e DNSSEC';
+$lang['paneldns.dns.more'] = 'Mais';
+$lang['paneldns.dns.state_short_not_live'] = 'Ainda não está no ar: não aponte o seu domínio para cá';
+$lang['paneldns.dns.state_short_suspended'] = 'Esta zona está suspensa';
+$lang['paneldns.dns.state_note_suspended'] = 'Esta zona está suspensa, por isso o site e o e-mail podem não funcionar. Entre em contato com o suporte.';
+$lang['paneldns.dns.state_short_other'] = 'Esta zona ainda está em preparação';
+$lang['paneldns.dns.state_note_other'] = 'Esta zona ainda está em preparação. Verifique novamente mais tarde ou entre em contato com o suporte.';
+$lang['paneldns.dns.ns_short'] = 'Servidores de nomes deste domínio';
+$lang['paneldns.dns.ns_all_steps'] = 'Ver todos os passos';
+$lang['paneldns.dns.ns_step_records'] = 'Primeiro adicione os registros de que o seu site e o seu e-mail precisam. Sem eles, os dois param de funcionar quando você muda os servidores de nomes.';
+$lang['paneldns.dns.ns_step_wait'] = 'Depois aguarde. A mudança pode levar até dois dias para chegar a todos.';
+$lang['paneldns.dns.expiry_soon'] = 'Verifique as datas de vencimento';
+$lang['paneldns.dns.priority_note'] = 'O número mais baixo é tentado primeiro, por exemplo 10.';
+$lang['paneldns.dns.record_more_settings'] = 'Mais configurações';
+$lang['paneldns.dns.zone_delete_submit'] = 'Excluir zona';
+$lang['paneldns.dns.zone_delete_copy'] = 'Antes você pode salvar uma cópia dos registros:';
+$lang['paneldns.dns.record_delete_submit'] = 'Excluir registro';
+$lang['paneldns.dns.record_delete_ask'] = 'Excluir este registro? O que o utiliza, como o seu site ou e-mail, pode parar de funcionar.';
+$lang['paneldns.dns.redirect_delete_submit'] = 'Excluir redirecionamento';
+$lang['paneldns.dns.redirect_delete_ask'] = 'Excluir este redirecionamento? Os visitantes deste nome não serão mais redirecionados.';
+$lang['paneldns.dns.zone_import_warning'] = 'Uma importação pode substituir os registros que a zona tem agora. Se o arquivo estiver errado, o site e o e-mail podem parar de funcionar. Salve antes uma cópia dos registros atuais.';
+$lang['paneldns.dns.zone_import_copy'] = 'Salvar uma cópia de %1$s';
+$lang['paneldns.dns.zone_import_copies'] = 'Salvar uma cópia';
+$lang['paneldns.dns.zone_import_confirm'] = 'Entendo que os registros atuais desta zona podem ser substituídos.';
+$lang['paneldns.dns.error_import_confirm'] = 'Marque a caixa para confirmar que os registros atuais podem ser substituídos. Nada foi alterado.';
+$lang['paneldns.dns.dnssec_about'] = 'O DNSSEC permite verificar que as respostas do seu DNS são autênticas. Depois de ativá-lo, adicione os registros DS onde você registrou o seu domínio.';
+$lang['paneldns.dns.type_a'] = 'Aponta um nome para um endereço IPv4, como o do seu site.';
+$lang['paneldns.dns.type_aaaa'] = 'Aponta um nome para um endereço IPv6.';
+$lang['paneldns.dns.type_cname'] = 'Faz um nome seguir outro, como www para o seu site.';
+$lang['paneldns.dns.type_mx'] = 'Indica qual servidor recebe o seu e-mail.';
+$lang['paneldns.dns.type_txt'] = 'Contém texto, como um código que prova que o domínio é seu ou configurações de e-mail.';
+$lang['paneldns.dns.type_ns'] = 'Entrega uma parte do domínio a outros servidores de nomes.';
+$lang['paneldns.dns.type_srv'] = 'Indica aos aplicativos onde encontrar um serviço, como chat ou chamadas.';
+$lang['paneldns.dns.type_caa'] = 'Indica quem pode emitir certificados de segurança para o domínio.';
+$lang['paneldns.dns.type_ptr'] = 'Associa um endereço a um nome.';
+$lang['paneldns.dns.type_tlsa'] = 'Vincula um certificado a um serviço.';
+$lang['paneldns.dns.type_sshfp'] = 'Publica a impressão digital da chave de um servidor SSH.';
+$lang['paneldns.dns.type_https'] = 'Indica aos navegadores como se conectar a um site.';
+$lang['paneldns.dns.type_naptr'] = 'Reescreve nomes para serviços de telefone e mensagens.';
 
 // Zone states
 $lang['paneldns.dns.state_active']    = 'Ativa';
@@ -215,7 +262,6 @@ $lang['paneldns.dns.zone_import_bind_note']   = 'Cole um arquivo de zona no form
 $lang['paneldns.dns.zone_import_submit']      = 'Importar registros';
 
 // Records page
-$lang['paneldns.dns.records_heading']       = 'Registros de %1$s';
 $lang['paneldns.dns.records_back_to_zones'] = 'Voltar às zonas';
 $lang['paneldns.dns.records_col_name']      = 'Nome';
 $lang['paneldns.dns.records_col_type']      = 'Tipo';
@@ -235,7 +281,6 @@ $lang['paneldns.dns.record_edit_heading']   = 'Editar registro';
 $lang['paneldns.dns.record_add_submit']     = 'Adicionar registro';
 $lang['paneldns.dns.record_edit_button']    = 'Editar';
 $lang['paneldns.dns.record_delete_button']  = 'Excluir';
-$lang['paneldns.dns.record_delete_confirm'] = 'Excluir este registro? %1$s %2$s %3$s';
 $lang['paneldns.dns.record_save_button']    = 'Salvar registro';
 $lang['paneldns.dns.record_locked_soa']       = 'Este registro é gerenciado para você e não pode ser alterado.';
 $lang['paneldns.dns.record_locked_protected'] = 'Este registro está protegido. Entre em contato com o suporte para alterá-lo.';
@@ -248,7 +293,7 @@ $lang['paneldns.dns.record_type_label']     = 'Tipo';
 $lang['paneldns.dns.record_ttl_label']      = 'TTL (segundos)';
 $lang['paneldns.dns.record_ttl_note']       = 'De %1$s a %2$s. 3600 é uma hora.';
 $lang['paneldns.dns.record_type_choose'] = 'Escolha o tipo do registro:';
-$lang['paneldns.dns.record_note_alias'] = 'Um registro ALIAS aponta o seu próprio domínio para outro nome de host, como um fornecido por um serviço de hospedagem web.';
+$lang['paneldns.dns.type_alias'] = 'Um registro ALIAS aponta o seu próprio domínio para outro nome de host, como um fornecido por um serviço de hospedagem web.';
 $lang['paneldns.dns.field_optional'] = '(opcional)';
 $lang['paneldns.dns.field_ipv4'] = 'Endereço IPv4';
 $lang['paneldns.dns.field_ipv6'] = 'Endereço IPv6';
@@ -279,10 +324,9 @@ $lang['paneldns.dns.field_naptr_regexp'] = 'Expressão regular';
 $lang['paneldns.dns.field_naptr_replacement'] = 'Substituição';
 
 // Nameservers
-$lang['paneldns.dns.ns_card_heading'] = 'Servidores de nomes';
 $lang['paneldns.dns.ns_card_intro']   = 'Onde você registrou o seu domínio, defina estes servidores de nomes:';
 $lang['paneldns.dns.ns_card_none']    = 'Os servidores de nomes ainda não são conhecidos. Verifique novamente mais tarde ou entre em contato com o suporte.';
-$lang['paneldns.dns.not_live_note']   = 'Esta zona está salva, mas ainda não está no ar. Entre em contato com o suporte e não aponte o seu domínio para cá até que ela esteja.';
+$lang['paneldns.dns.state_note_not_live']   = 'Esta zona está salva, mas ainda não está no ar. Entre em contato com o suporte e não aponte o seu domínio para cá até que ela esteja.';
 
 // DNSSEC
 $lang['paneldns.dns.dnssec_heading']         = 'DNSSEC';
@@ -315,9 +359,7 @@ $lang['paneldns.dns.expiry_status_pending'] = 'ainda não verificado';
 $lang['paneldns.dns.expiry_status_unknown'] = 'a data não é conhecida';
 
 // URL redirects
-$lang['paneldns.dns.back_to_zone'] = 'Voltar a %1$s';
 $lang['paneldns.dns.redirects_link'] = 'Redirecionamentos de URL';
-$lang['paneldns.dns.redirects_heading'] = 'Redirecionamentos de URL de %1$s';
 $lang['paneldns.dns.redirects_intro'] = 'Envie os visitantes de um nome desta zona para outro endereço web. Os registros DNS desse nome são definidos para você e substituem os registros A, AAAA ou CNAME que ele tiver.';
 $lang['paneldns.dns.redirects_count'] = 'Redirecionamentos: %1$s de %2$s';
 $lang['paneldns.dns.redirects_unavailable'] = 'Os redirecionamentos de URL não estão disponíveis para esta zona.';
@@ -341,11 +383,9 @@ $lang['paneldns.dns.redirect_keep_query'] = 'Acrescentar a parte depois do ponto
 $lang['paneldns.dns.redirect_enabled'] = 'O redirecionamento está ativado';
 $lang['paneldns.dns.redirect_add_button'] = 'Adicionar redirecionamento';
 $lang['paneldns.dns.redirect_save_button'] = 'Salvar redirecionamento';
-$lang['paneldns.dns.redirect_delete_confirm'] = 'Excluir o redirecionamento de %1$s?';
 
 // DMARC reports
 $lang['paneldns.dns.dmarc_link'] = 'Relatórios DMARC';
-$lang['paneldns.dns.dmarc_heading'] = 'Relatórios DMARC de %1$s';
 $lang['paneldns.dns.dmarc_intro'] = 'O que os servidores de e-mail de destino relataram sobre os e-mails enviados deste domínio nos últimos 30 dias.';
 $lang['paneldns.dns.dmarc_unavailable'] = 'Os relatórios DMARC não estão disponíveis para esta zona.';
 $lang['paneldns.dns.dmarc_empty'] = 'Não há relatórios dos últimos 30 dias.';
@@ -361,7 +401,6 @@ $lang['paneldns.dns.dmarc_col_server'] = 'Servidor';
 
 // Query totals
 $lang['paneldns.dns.queries_link'] = 'Consultas';
-$lang['paneldns.dns.queries_heading'] = 'Consultas de %1$s';
 $lang['paneldns.dns.queries_intro'] = 'Quantas vezes esta zona foi consultada nas últimas %1$s horas.';
 $lang['paneldns.dns.queries_unavailable'] = 'Os totais de consultas não estão disponíveis para esta zona.';
 $lang['paneldns.dns.queries_queries'] = 'Consultas';

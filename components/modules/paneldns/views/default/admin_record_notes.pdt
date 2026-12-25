@@ -13,63 +13,70 @@
  *   $saved     (bool)
  *   $error     (string) or null
  */
+include __DIR__ . '/helpers.pdt';
 ?>
-<p><a href="<?php echo $this->Html->safe($tab_url); ?>">&larr; <?php echo $this->Html->safe($this->_('paneldns.admin_actions.notes_back', true)); ?></a></p>
+<nav class="dnsm-nav" aria-label="<?php echo $say('tab_admin_actions'); ?>"><ul><li><a href="<?php echo $this->Html->safe($tab_url); ?>"><?php echo $icon('home') . $say('admin_actions.notes_back'); ?></a></li></ul></nav>
 <?php if ($error !== null) { ?>
 <div class="alert alert-danger" role="alert"><?php echo $this->Html->safe($error); ?></div>
 <?php }
 if ($saved) { ?>
-<div class="alert alert-success" role="status"><?php echo $this->Html->safe($this->_('paneldns.admin_actions.notes_saved', true)); ?></div>
+<div class="alert alert-success" role="status"><?php echo $say('admin_actions.notes_saved'); ?></div>
 <?php }
 if ($zone === null) {
     return;
 }
 $zoneUrl = $tab_url . '?pdns_zone=' . (int) $zone['id'];
 ?>
-<h5 class="text-break"><?php echo $this->Html->safe($this->_('paneldns.admin_actions.notes_heading', true, (string) ($zone['name'] ?? ''))); ?></h5>
+<h2><?php echo $say('admin_actions.notes_heading', (string) ($zone['name'] ?? '')); ?></h2>
 <?php if (!$has_notes) { ?>
-<p><?php echo $this->Html->safe($this->_($records === [] ? 'paneldns.dns.records_empty' : 'paneldns.admin_actions.notes_unavailable', true)); ?></p>
+<div class="dnsm-empty dnsm-gap"><p><?php echo $say($records === [] ? 'dns.records_empty' : 'admin_actions.notes_unavailable'); ?></p></div>
 <?php
     return;
 }
 ?>
-<p><?php echo $this->Html->safe($this->_('paneldns.admin_actions.notes_intro', true)); ?></p>
+<p class="dnsm-gap"><?php echo $say('admin_actions.notes_intro'); ?></p>
 
-<?php if ($editing !== null) {
+<?php if ($editing !== null) { ?>
+<section class="dnsm-panel dnsm-narrow" id="pdns-note">
+    <?php
     $this->Form->create($zoneUrl);
     $this->Form->fieldHidden('pdns_admin_action', 'save_note');
     $this->Form->fieldHidden('record_id', (int) $editing['id']);
-?>
-    <div class="mb-3">
+    ?>
+    <div class="form-group">
         <?php
-        $this->Form->label($this->_('paneldns.admin_actions.notes_label', true, (string) ($editing['type'] ?? ''), (string) ($editing['name'] ?? '')), 'pdns_note', ['class' => 'form-label']);
+        $this->Form->label($this->_('paneldns.admin_actions.notes_label', true, (string) ($editing['type'] ?? ''), (string) ($editing['name'] ?? '')), 'pdns_note');
         $this->Form->fieldTextarea('note', (string) ($typed ?? $editing['comment'] ?? ''), ['id' => 'pdns_note', 'class' => 'form-control', 'rows' => 3, 'maxlength' => $note_max]);
         ?>
     </div>
-    <button type="submit" class="btn btn-primary"><?php echo $this->Html->safe($this->_('paneldns.admin_actions.notes_save', true)); ?></button>
-    <a class="btn btn-outline-secondary" href="<?php echo $this->Html->safe($zoneUrl); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.cancel', true)); ?></a>
-<?php $this->Form->end();
-} ?>
+    <div class="dnsm-actions dnsm-submit">
+        <button type="submit" class="btn btn-primary"><?php echo $say('admin_actions.notes_save'); ?></button>
+        <a class="btn btn-default" href="<?php echo $this->Html->safe($zoneUrl); ?>"><?php echo $say('dns.cancel'); ?></a>
+    </div>
+    <?php $this->Form->end(); ?>
+</section>
+<?php } ?>
 
-<div class="table-responsive mt-3">
-    <table class="table table-sm">
-        <thead>
-            <tr>
-                <?php foreach (['dns.records_col_name', 'dns.records_col_type', 'dns.records_col_content', 'admin_actions.notes_col', 'manage.col_options'] as $column) { ?>
-                <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.' . $column, true)); ?></th>
-                <?php } ?>
-            </tr>
-        </thead>
-        <tbody>
-            <?php foreach ($records as $record) { ?>
-            <tr>
-                <td class="text-break"><?php echo $this->Html->safe($record['name'] ?? ''); ?></td>
-                <td><?php echo $this->Html->safe($record['type'] ?? ''); ?></td>
-                <td class="text-break"><?php echo $this->Html->safe($record['content'] ?? ''); ?></td>
-                <td class="text-break"><?php echo $this->Html->safe($record['comment'] ?? ''); ?></td>
-                <td><a class="btn btn-sm btn-outline-secondary" href="<?php echo $this->Html->safe($zoneUrl . '&edit=' . (int) ($record['id'] ?? 0)); ?>"><?php echo $this->Html->safe($this->_('paneldns.manage.edit', true)); ?></a></td>
-            </tr>
+<table class="table dnsm-rec dnsm-gap" role="table">
+    <thead role="rowgroup">
+        <tr role="row">
+            <?php foreach (['dns.records_col_type' => 'dnsm-w-type', 'dns.records_col_name' => 'dnsm-w-name', 'dns.records_col_content' => '', 'admin_actions.notes_col' => '', 'manage.col_options' => 'dnsm-actions-cell'] as $column => $class) { ?>
+            <th role="columnheader" scope="col" class="<?php echo $class; ?>"><?php echo $say($column); ?></th>
             <?php } ?>
-        </tbody>
-    </table>
-</div>
+        </tr>
+    </thead>
+    <tbody role="rowgroup">
+        <?php foreach ($records as $record) {
+            $type = $this->Html->safe($record['type'] ?? '');
+            $name = $this->Html->safe($record['name'] ?? ''); ?>
+        <tr role="row">
+            <td role="cell" data-plain class="dnsm-c1"><span class="dnsm-type" data-t="<?php echo $type; ?>"><?php echo $type; ?></span></td>
+            <td role="cell" data-plain class="dnsm-mono dnsm-c2"><span class="dnsm-host"><?php echo $name; ?></span></td>
+            <td role="cell" data-plain><div class="dnsm-to"><?php echo $icon('arrow'); ?><div class="dnsm-mono"><?php echo $this->Html->safe($record['content'] ?? ''); ?></div></div></td>
+            <td role="cell" data-label="<?php echo $say('admin_actions.notes_col'); ?>" class="dnsm-word-wrap"><?php echo $this->Html->safe($record['comment'] ?? ''); ?></td>
+            <td role="cell" class="dnsm-actions-cell"><div class="dnsm-actions"><a class="btn btn-sm btn-default" aria-label="<?php echo $say('admin_actions.notes_label', $record['type'] ?? '', $record['name'] ?? ''); ?>"
+                href="<?php echo $this->Html->safe($zoneUrl . '&edit=' . (int) ($record['id'] ?? 0)); ?>"><?php echo $icon('edit') . $say('manage.edit'); ?></a></div></td>
+        </tr>
+        <?php } ?>
+    </tbody>
+</table>

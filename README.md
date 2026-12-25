@@ -28,12 +28,13 @@ zone and record manager in Blesta's client area.
 | Second service | A DNS account email on the order and service forms, because PanelDNS allows each address once per reseller |
 | Welcome email | Blesta's own package welcome email, with tags for the nameservers and account email |
 | Consent | The terms version is recorded when the sub-client is created |
-| Client area | Zones (create, delete, import, export), records (14 types, with a form for each, and a search), DNSSEC with a check at the registry, expiry dates, nameservers, and buttons that sign in to your DNS portal, one of them next to each zone |
+| DNS portal first | The main button of the customer's pages signs them in to your DNS portal. On a zone's page it opens that zone. **Set up [your own portal address](#your-own-portal-address) first** |
+| Quick edit | The same customer can make a small change without leaving Blesta: zones (create, delete, import, export), records (14 types, with a form and an explanation for each, and a search), DNSSEC with a check at the registry, expiry dates and nameservers |
 | Extra pages, off by default | URL redirects, DMARC reports and query totals, turned on per package |
 | Zones for new domains | An optional plugin adds a zone when a customer registers a domain (see [PanelDNS Domains plugin](#paneldns-domains-plugin)) |
 | Languages | English, Spanish, French, German and Portuguese |
 | Your brand only | Nothing the customer sees names PanelDNS |
-| Admin tab | Account details, zones, zones that are not live, comments on records, links into PanelDNS, and linking an existing sub-client by ID |
+| Admin tab | One card with the account, its use and its zones, zones that are not live, comments on records, links into PanelDNS, and linking an existing sub-client by ID |
 | Server page | Checks the server, lists its sub-clients, and sets up services that have none |
 | Token warnings | Staff see when the API token is about to expire, lacks a scope or is refused |
 | Daily status check | Suspends whichever of Blesta and PanelDNS is behind, and logs what staff should look at |
@@ -55,7 +56,11 @@ zone and record manager in Blesta's client area.
    told so, and the service's PanelDNS tab shows it to staff. An older PanelDNS has no default
    DNS server; enter the ID on the package there.
 
-4. **Add a server** in Blesta Admin:  
+4. **Set up your own portal address in PanelDNS, before customers use the module.** The main button
+   of their pages opens your DNS portal, and their browser then shows its address. See
+   [Your own portal address](#your-own-portal-address).
+
+5. **Add a server** in Blesta Admin:  
    `Settings → Company → Modules → Installed → PanelDNS → Manage → Add Server`
 
    | Field | Value |
@@ -69,7 +74,7 @@ zone and record manager in Blesta's client area.
    Saving checks that the address answers, the token is accepted and it has every scope the
    module needs. An older PanelDNS can only say whether the token is accepted.
 
-5. **Create a package** in Blesta Admin:  
+6. **Create a package** in Blesta Admin:  
    `Packages → Create Package`, with **PanelDNS** as the module.
 
    | Option | Meaning |
@@ -86,19 +91,43 @@ zone and record manager in Blesta's client area.
    | Query Totals | Shows customers how many queries each zone got in the last day. Needs query logging in PanelDNS |
    | Zones for New Domains | See [PanelDNS Domains plugin](#paneldns-domains-plugin) |
 
-6. **Check the welcome email** on the package. Blesta fills in the text below on a new package;
+7. **Check the welcome email** on the package. Blesta fills in the text below on a new package;
    see [Welcome email](#welcome-email).
 
-7. **Attach an existing sub-client (optional).** To bind a sub-client that already exists in
+8. **Attach an existing sub-client (optional).** To bind a sub-client that already exists in
    PanelDNS, for example when migrating, add the service **without** "use module", open the
    service's **PanelDNS** tab, enter the sub-client's PanelDNS ID, tick the confirmation and
    click **Link Sub-client**. See [Account linking](#account-linking).
 
-8. **Set up services that have no sub-client (optional).** On the module's server list, click
+9. **Set up services that have no sub-client (optional).** On the module's server list, click
    **Check and Accounts**. The page lists the server's active and suspended services without a
    sub-client. **Create Sub-clients** makes a new, empty one for each, up to 50 at a time, and
    sends no emails. First link the ones that already exist: an email address PanelDNS already has
    is left for you to look at.
+
+### Your own portal address
+
+**Most customers will see this address**, because **Open DNS Portal** is the main button of their DNS
+pages. With your own address, for example `https://dns.yourbrand.com`, they see only your brand.
+
+1. In PanelDNS, go to **Settings → Branding**, enter the address in **Portal domain** and add the two
+   DNS records it shows ([White-labelling](https://devdocs.paneldns.com/portal/white-labelling)).
+   Your PanelDNS plan must include custom portal domains.
+2. Wait until PanelDNS shows it as **Active**. Before that the address does not work.
+3. In Blesta, log in as a customer, open a DNS service and click **Open DNS Portal**. Are you signed
+   in, and does the browser show your address?
+
+A recent PanelDNS puts your active portal address in the sign-in link by itself. If step 3 still shows
+another address, your PanelDNS is older: enter your portal address as the server's **Base URL**.
+
+Without your own address everything works, but customers see the address of PanelDNS.
+
+### Upgrading from 3.3.x
+
+Copy the new files over the old ones, then click **Upgrade** on the module. No setting, package or
+service changes. The main button of the customer's pages is a different one now, so first set up
+[your own portal address](#your-own-portal-address). If you changed the module's view files, make your
+changes again in the new ones.
 
 ### Upgrading from 3.2.x
 
@@ -260,7 +289,7 @@ All under `/api/v1`, with the server's token:
 | GET, POST | `/sub-clients` | Daily status check; new service |
 | GET, PATCH, DELETE | `/sub-clients/{id}` | Linking; suspend, unsuspend, change package, restore; cancel |
 | GET | `/sub-clients/{id}/summary` | Usage and limits |
-| POST | `/sub-clients/{id}/sso-token` | The customer's **Open DNS Portal** button, and **Open in DNS Portal** next to each zone (PanelDNS 3.245.0 or later opens that zone, an older one the zone list) |
+| POST | `/sub-clients/{id}/sso-token` | The customer's **Open DNS Portal** button, and **Open in DNS Portal** on each zone's page and next to it in the list (PanelDNS 3.245.0 or later opens that zone, an older one the zone list) |
 | GET, POST | `/zones` | Zone lists; new zone |
 | GET, DELETE | `/zones/{id}` | Ownership check; delete |
 | GET | `/zones/{id}/expiry` | Expiry dates (newer PanelDNS) |
@@ -296,9 +325,13 @@ components/modules/paneldns/
     ├── tab_admin_actions.pdt     Staff: the service's PanelDNS tab
     ├── admin_record_notes.pdt    Staff: comments on records
     ├── tab_client_usage.pdt      Customer: overview
-    ├── zones.pdt, records.pdt, zone_create.pdt, zone_import.pdt
+    ├── zones.pdt, records.pdt, nameservers.pdt, zone_create.pdt, zone_import.pdt
+    ├── delete.pdt                Customer: asks before a zone, record or redirect is deleted
+    ├── portal_failed.pdt         Customer: the way on when the DNS portal does not open
     ├── redirects.pdt, dmarc.pdt, queries.pdt
     ├── client_header.pdt, client_nameservers.pdt   Parts of the customer pages
+    ├── helpers.pdt               Short names the pages share
+    ├── css/dns.css, js/dns.js    The look, printed with each page. The pages work without the script
     ├── service_info.pdt          Both: service details
     └── images/                   Logo, for light and dark
 

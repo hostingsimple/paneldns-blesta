@@ -1,55 +1,86 @@
 <?php
 /**
- * zone_import.pdt — client area, DNS tab: import a zone file (?pdns=zone-import).
+ * zone_import.pdt — client area, DNS tab: import a zone file (?pdns=zone-import[&zone_id=N]).
  *
  *   $zones            (array)  [{id, name}]
  *   $error            (string) set when the zones could not be loaded
  *   $selected_zone_id (int)    0 = none
  *   $max_chars        (int)
  *   $typed            (array)  what was typed when the last attempt failed
- *   plus $tab, $tab_url, $flash_messages and $csrf (see client_header.pdt)
+ *   plus what client_header.pdt reads
+ *
+ * IMPORT-ASK-01: an import can replace the records a zone has. The page says so first, offers a
+ * copy of those records, and the form needs a tick.
  */
 include __DIR__ . '/client_header.pdt';
 ?>
-<h4><?php echo $this->Html->safe($this->_('paneldns.dns.zone_import_heading', true)); ?></h4>
+<h2><?php echo $say('dns.zone_import_heading'); ?></h2>
 <?php if ($error !== null) { ?>
-<div class="alert alert-danger" role="alert"><?php echo $this->Html->safe($error); ?></div>
+<div class="alert alert-danger dnsm-gap" role="alert"><?php echo $this->Html->safe($error); ?></div>
 <?php
     return;
 }
 if ($zones === []) { ?>
-<p><?php echo $this->Html->safe($this->_('paneldns.dns.zone_import_no_zones', true)); ?></p>
+<div class="dnsm-empty dnsm-gap">
+    <p><?php echo $say('dns.zone_import_no_zones'); ?></p>
+    <a class="btn btn-default" href="<?php echo $to(['pdns' => 'zone-create']); ?>"><?php echo $icon('plus') . $say('dns.nav_zone_create'); ?></a>
+</div>
 <?php
     return;
 }
 
 $options = ['' => $this->_('paneldns.dns.zone_import_zone_choose', true)];
-foreach ($zones as $zone) {
-    $options[(int) ($zone['id'] ?? 0)] = (string) ($zone['name'] ?? '');
+foreach ($zones as $item) {
+    $options[(int) ($item['id'] ?? 0)] = (string) ($item['name'] ?? '');
 }
-
-$this->Form->create($tab_url);
-$this->Form->fieldHidden('csrf', $csrf);
-$this->Form->fieldHidden('pdns_action', 'do-zone-import');
+$copies = isset($options[$selected_zone_id]) && $selected_zone_id > 0 ? [$selected_zone_id => $options[$selected_zone_id]] : array_diff_key($options, ['' => '']);
 ?>
-    <div class="form-group mb-3">
+<div class="alert alert-warning dnsm-gap">
+    <p><?php echo $say('dns.zone_import_warning'); ?></p>
+    <?php if (count($copies) === 1) { ?>
+    <a href="<?php echo $to(['pdns' => 'zone-export', 'zone_id' => array_key_first($copies)]); ?>"><?php echo $say('dns.zone_import_copy', (string) reset($copies)); ?></a>
+    <?php } else { ?>
+    <details>
+        <summary><?php echo $icon('turn') . $say('dns.zone_import_copies'); ?></summary>
+        <ul class="dnsm-copies">
+            <?php foreach ($copies as $id => $name) { ?>
+            <li><a href="<?php echo $to(['pdns' => 'zone-export', 'zone_id' => $id]); ?>"><?php echo $this->Html->safe($name); ?></a></li>
+            <?php } ?>
+        </ul>
+    </details>
+    <?php } ?>
+</div>
+<?php $open('do-zone-import'); ?>
+    <div class="form-group dnsm-narrow">
         <?php
         $this->Form->label($this->_('paneldns.dns.zone_import_zone_label', true), 'pdns_import_zone');
         $this->Form->fieldSelect('zone_id', $options, $selected_zone_id ?: '', [
             'id' => 'pdns_import_zone', 'class' => 'form-control', 'required' => 'required',
-        ]);
+        ] + $mark('zone_id'));
+        $fault('zone_id');
         ?>
     </div>
-    <div class="form-group mb-3">
+    <div class="form-group">
         <?php
         $this->Form->label($this->_('paneldns.dns.zone_import_bind_label', true), 'pdns_import_text');
         $this->Form->fieldTextarea('bind_text', $typed['bind_text'] ?? null, [
-            'id' => 'pdns_import_text', 'class' => 'form-control', 'rows' => 12, 'required' => 'required',
-            'spellcheck' => 'false', 'aria-describedby' => 'pdns_import_note',
-        ]);
+            'id' => 'pdns_import_text', 'class' => 'form-control dnsm-mono', 'rows' => 10, 'required' => 'required', 'spellcheck' => 'false',
+        ] + $mark('bind_text', 'pdns_import_note'));
+        $fault('bind_text');
         ?>
-        <small class="form-text text-muted" id="pdns_import_note"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_import_bind_note', true, number_format($max_chars))); ?></small>
+        <p class="dnsm-help" id="pdns_import_note"><?php echo $say('dns.zone_import_bind_note', number_format($max_chars)); ?></p>
     </div>
-    <button type="submit" class="btn btn-primary"><?php echo $this->Html->safe($this->_('paneldns.dns.zone_import_submit', true)); ?></button>
-    <a class="btn btn-light" href="<?php echo $this->Html->safe($tab_url . '?pdns=zones'); ?>"><?php echo $this->Html->safe($this->_('paneldns.dns.cancel', true)); ?></a>
+    <div class="form-group">
+        <div class="dnsm-check">
+            <?php
+            $this->Form->fieldCheckbox('import_confirm', '1', ($typed['import_confirm'] ?? '') === '1', ['id' => 'pdns_import_confirm', 'required' => 'required'] + $mark('import_confirm'));
+            $this->Form->label($this->_('paneldns.dns.zone_import_confirm', true), 'pdns_import_confirm');
+            ?>
+        </div>
+        <?php $fault('import_confirm'); ?>
+    </div>
+    <div class="dnsm-actions dnsm-submit">
+        <button type="submit" class="btn btn-primary"><?php echo $say('dns.zone_import_submit'); ?></button>
+        <a class="btn btn-default" href="<?php echo $to(['pdns' => 'zones']); ?>"><?php echo $say('dns.cancel'); ?></a>
+    </div>
 <?php $this->Form->end(); ?>
