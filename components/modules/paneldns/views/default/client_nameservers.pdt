@@ -1,18 +1,25 @@
 <?php
 /**
- * client_nameservers.pdt — the nameservers to set at the registrar. Included by the pages.
+ * client_nameservers.pdt — how to point a domain here, in the order that keeps its website and
+ * email working: records first, then the nameservers. Included by the pages.
  *
  *   $nameservers (string[]) empty = not known yet
+ *   plus $say and $icon (see client_header.pdt)
  */
 ?>
-<h4 class="mt-4"><?php echo $this->Html->safe($this->_('paneldns.dns.ns_card_heading', true)); ?></h4>
 <?php if ($nameservers === []) { ?>
-<p><?php echo $this->Html->safe($this->_('paneldns.dns.ns_card_none', true)); ?></p>
+<p><?php echo $say('dns.ns_card_none'); ?></p>
 <?php } else { ?>
-<p><?php echo $this->Html->safe($this->_('paneldns.dns.ns_card_intro', true)); ?></p>
-<ul>
-    <?php foreach ($nameservers as $nameserver) { ?>
-    <li><code class="text-break"><?php echo $this->Html->safe($nameserver); ?></code></li>
-    <?php } ?>
-</ul>
+<ol class="dnsm-steps">
+    <li><div><?php echo $say('dns.ns_step_records'); ?></div></li>
+    <li><div>
+        <?php echo $say('dns.ns_card_intro'); ?>
+        <ul class="dnsm-ns dnsm-mono">
+            <?php foreach ($nameservers as $nameserver) { ?>
+            <li><?php echo $icon('server'); ?><span><?php echo $this->Html->safe($nameserver); ?></span></li>
+            <?php } ?>
+        </ul>
+    </div></li>
+    <li><div><?php echo $say('dns.ns_step_wait'); ?></div></li>
+</ol>
 <?php } ?>

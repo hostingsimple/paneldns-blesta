@@ -2,68 +2,83 @@
 /**
  * tab_client_usage.pdt — client area, DNS tab: overview.
  *
- *   $not_provisioned (bool)     no account yet; nothing else is set then
- *   $data            (array)    {sub_client: {status}, usage: {zones, records}, limits: {zones}} or null
- *   $error           (string)   set when $data could not be loaded
- *   $attention       (array)    [{name, state}] zones that are not active, up to 5
- *   $nameservers     (string[])
- *   plus $tab, $tab_url, $flash_messages and $csrf (see client_header.pdt)
+ *   $data        (array)    {sub_client: {status}, usage: {zones, records}, limits: {zones}} or null
+ *   $error       (string)   set when $data could not be loaded
+ *   $attention   (array)    [{id, name, state}] zones that are not active, up to 5
+ *   $nameservers (string[])
+ *   plus what client_header.pdt reads
  */
-if ($not_provisioned) { ?>
-<div class="alert alert-info" role="status"><?php echo $this->Html->safe($this->_('paneldns.client_usage.not_provisioned', true)); ?></div>
-<?php
-    return;
-}
-
 include __DIR__ . '/client_header.pdt';
 
-if ($error !== null) { ?>
+$suspended = ($data['sub_client']['status'] ?? '') === 'suspended';
+$used      = (int) ($data['usage']['zones'] ?? 0);
+$limit     = (int) ($data['limits']['zones'] ?? 0);
+$share     = $limit > 0 ? min(100, (int) round($used * 100 / $limit)) : 0;
+?>
+<?php if ($error !== null) { ?>
 <div class="alert alert-danger" role="alert"><?php echo $this->Html->safe($error); ?></div>
+<?php } elseif ($suspended) { ?>
+<div class="alert alert-warning" role="alert"><?php echo $say('client_usage.suspended'); ?></div>
 <?php } ?>
 
-<h4><?php echo $this->Html->safe($this->_('paneldns.client_usage.title', true)); ?></h4>
-
-<?php if ($data !== null) {
-    $zones = number_format((int) ($data['usage']['zones'] ?? 0));
-    $limit = (int) ($data['limits']['zones'] ?? 0);
-
-    if (($data['sub_client']['status'] ?? '') === 'suspended') { ?>
-<div class="alert alert-warning" role="alert"><?php echo $this->Html->safe($this->_('paneldns.client_usage.suspended', true)); ?></div>
-    <?php } ?>
-<div class="table-responsive">
-    <table class="table table-sm">
-        <tbody>
-            <tr>
-                <th scope="row"><?php echo $this->Html->safe($this->_('paneldns.client_usage.zones', true)); ?></th>
-                <td><?php echo $this->Html->safe($limit > 0
-                    ? $this->_('paneldns.client_usage.used_of', true, $zones, number_format($limit)) : $zones); ?></td>
-            </tr>
-            <tr>
-                <th scope="row"><?php echo $this->Html->safe($this->_('paneldns.client_usage.records', true)); ?></th>
-                <td><?php echo $this->Html->safe(number_format((int) ($data['usage']['records'] ?? 0))); ?></td>
-            </tr>
-        </tbody>
-    </table>
+<div class="dnsm-hero">
+    <div class="dnsm-hero-top">
+        <span class="dnsm-tile" aria-hidden="true"><?php echo $icon('globe'); ?></span>
+        <div class="dnsm-hero-text">
+            <div class="dnsm-title"><h2><?php echo $say('client_usage.title'); ?></h2><?php echo $data !== null ? $pill($suspended ? 'suspended' : 'active') : ''; ?></div>
+            <p><?php echo $say('client_usage.intro'); ?></p>
+        </div>
+        <div class="dnsm-actions">
+            <?php // The portal does not let a suspended account in. ?>
+            <?php if (!$suspended) {
+                $portal();
+            } ?>
+            <a class="btn btn-default" href="<?php echo $to(['pdns' => 'zones']); ?>"><?php echo $icon('edit') . $say('dns.nav_zones'); ?></a>
+        </div>
+    </div>
 </div>
-<?php } ?>
 
 <?php if ($attention !== []) { ?>
-<h4 class="mt-4"><?php echo $this->Html->safe($this->_('paneldns.client_usage.attention', true)); ?></h4>
-<ul>
-    <?php foreach ($attention as $zone) { ?>
-    <li><span class="text-break"><?php echo $this->Html->safe($zone['name']); ?></span>:
-        <?php echo $this->Html->safe($this->_('paneldns.dns.state_' . $zone['state'], true)); ?></li>
-    <?php } ?>
-</ul>
+<section class="dnsm-section">
+    <div class="dnsm-head"><h3><?php echo $say('client_usage.attention'); ?></h3></div>
+    <ul class="dnsm-list">
+        <?php foreach ($attention as $item) { ?>
+        <li>
+            <div class="dnsm-grow">
+                <a class="dnsm-host" href="<?php echo $to(['pdns' => 'records', 'zone_id' => (int) $item['id']]); ?>"><?php echo $this->Html->safe($item['name']); ?></a>
+                <p class="dnsm-help"><?php echo $say('dns.state_note_' . $item['state']); ?></p>
+            </div>
+            <?php echo $pill($item['state']); ?>
+        </li>
+        <?php } ?>
+    </ul>
+</section>
 <?php } ?>
 
-<?php
-include __DIR__ . '/client_nameservers.pdt';
-
-$this->Form->create($tab_url, ['target' => '_blank', 'class' => 'mt-4']);
-$this->Form->fieldHidden('csrf', $csrf);
-$this->Form->fieldHidden('pdns_action', 'do-open-portal');
-?>
-    <button type="submit" class="btn btn-primary"><?php echo $this->Html->safe($this->_('paneldns.client_usage.portal_button', true)); ?></button>
-    <small class="form-text text-muted"><?php echo $this->Html->safe($this->_('paneldns.client_usage.portal_note', true)); ?></small>
-<?php $this->Form->end(); ?>
+<div class="dnsm-cols dnsm-section">
+    <section class="dnsm-panel">
+        <h3><?php echo $say('client_usage.connect_heading'); ?></h3>
+        <?php include __DIR__ . '/client_nameservers.pdt'; ?>
+    </section>
+    <?php if ($data !== null) { ?>
+    <section class="dnsm-panel">
+        <h3><?php echo $say('client_usage.usage_heading'); ?></h3>
+        <dl class="dnsm-kv">
+            <div>
+                <dt><?php echo $say('client_usage.zones'); ?></dt>
+                <dd><?php echo $limit > 0 ? $say('client_usage.used_of', number_format($used), number_format($limit)) : number_format($used); ?></dd>
+                <?php if ($limit > 0) { ?>
+                <progress max="100" value="<?php echo $share; ?>"<?php echo $share >= 100 ? ' data-s="warn"' : ''; ?> aria-hidden="true"></progress>
+                <?php } ?>
+            </div>
+            <div>
+                <dt><?php echo $say('client_usage.records'); ?></dt>
+                <dd><?php echo number_format((int) ($data['usage']['records'] ?? 0)); ?></dd>
+            </div>
+        </dl>
+        <?php if ($limit > 0 && $used >= $limit) { ?>
+        <p class="dnsm-help"><?php echo $say('dns.error_quota_exceeded', $used, $limit); ?></p>
+        <?php } ?>
+    </section>
+    <?php } ?>
+</div>

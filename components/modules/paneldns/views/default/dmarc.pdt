@@ -3,57 +3,48 @@
  * dmarc.pdt — client area, DNS tab: what receiving mail servers reported about a zone's mail
  * in the last 30 days (?pdns=dmarc&zone_id=N).
  *
- *   $zone   (array) {id, name}
  *   $report (array) {counts: {reports, messages, pass, fail, quarantine, reject},
  *                    sources: [{name, ip, messages, pass}]}, or null when there is none to show
- *   plus $tab, $tab_url and $flash_messages (see client_header.pdt)
+ *   plus what client_header.pdt reads
  *
  * The addresses are those of the servers that sent the mail, not of its readers.
  */
 include __DIR__ . '/client_header.pdt';
-
-$zoneId = (int) $zone['id'];
 ?>
-<p><a href="<?php echo $this->Html->safe($tab_url . '?pdns=records&zone_id=' . $zoneId); ?>">&larr; <?php echo $this->Html->safe($this->_('paneldns.dns.back_to_zone', true, (string) ($zone['name'] ?? ''))); ?></a></p>
-<h4 class="text-break"><?php echo $this->Html->safe($this->_('paneldns.dns.dmarc_heading', true, (string) ($zone['name'] ?? ''))); ?></h4>
+<h2><?php echo $say('dns.dmarc_link'); ?></h2>
 <?php if ($report === null || $report['counts']['reports'] === 0) { ?>
-<p><?php echo $this->Html->safe($this->_($report === null ? 'paneldns.dns.dmarc_unavailable' : 'paneldns.dns.dmarc_empty', true)); ?></p>
+<div class="dnsm-empty dnsm-gap"><p><?php echo $say($report === null ? 'dns.dmarc_unavailable' : 'dns.dmarc_empty'); ?></p></div>
 <?php
     return;
 }
 ?>
-<p><?php echo $this->Html->safe($this->_('paneldns.dns.dmarc_intro', true)); ?></p>
-<table class="table table-sm">
-    <tbody>
-        <?php foreach ($report['counts'] as $key => $count) { ?>
-        <tr>
-            <th scope="row"><?php echo $this->Html->safe($this->_('paneldns.dns.dmarc_' . $key, true)); ?></th>
-            <td><?php echo $this->Html->safe(number_format($count)); ?></td>
-        </tr>
-        <?php } ?>
-    </tbody>
-</table>
+<p class="dnsm-gap"><?php echo $say('dns.dmarc_intro'); ?></p>
+<dl class="dnsm-kv dnsm-panel">
+    <?php foreach ($report['counts'] as $key => $count) { ?>
+    <div><dt><?php echo $say('dns.dmarc_' . $key); ?></dt><dd><?php echo number_format($count); ?></dd></div>
+    <?php } ?>
+</dl>
 <?php if ($report['sources'] !== []) { ?>
-<h5><?php echo $this->Html->safe($this->_('paneldns.dns.dmarc_sources', true)); ?></h5>
-<p><?php echo $this->Html->safe($this->_('paneldns.dns.dmarc_sources_note', true)); ?></p>
-<div class="table-responsive">
-    <table class="table table-sm">
-        <thead>
-            <tr>
+<section class="dnsm-section">
+    <h3><?php echo $say('dns.dmarc_sources'); ?></h3>
+    <p><?php echo $say('dns.dmarc_sources_note'); ?></p>
+    <table class="table dnsm-rows" role="table">
+        <thead role="rowgroup">
+            <tr role="row">
                 <?php foreach (['dmarc_col_server', 'dmarc_messages', 'dmarc_pass'] as $column) { ?>
-                <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.dns.' . $column, true)); ?></th>
+                <th role="columnheader" scope="col"><?php echo $say('dns.' . $column); ?></th>
                 <?php } ?>
             </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
             <?php foreach ($report['sources'] as $source) { ?>
-            <tr>
-                <td class="text-break"><?php echo $this->Html->safe($source['ip']); ?><?php if ($source['name'] !== '') { ?><br><small class="text-muted"><?php echo $this->Html->safe($source['name']); ?></small><?php } ?></td>
-                <td><?php echo $this->Html->safe(number_format($source['messages'])); ?></td>
-                <td><?php echo $this->Html->safe(number_format($source['pass'])); ?></td>
+            <tr role="row">
+                <td role="cell" data-plain><span class="dnsm-host dnsm-mono"><?php echo $this->Html->safe($source['ip']); ?></span><?php if ($source['name'] !== '') { ?><div class="dnsm-help"><?php echo $this->Html->safe($source['name']); ?></div><?php } ?></td>
+                <td role="cell" class="dnsm-n" data-label="<?php echo $say('dns.dmarc_messages'); ?>"><?php echo number_format($source['messages']); ?></td>
+                <td role="cell" class="dnsm-n" data-label="<?php echo $say('dns.dmarc_pass'); ?>"><?php echo number_format($source['pass']); ?></td>
             </tr>
             <?php } ?>
         </tbody>
     </table>
-</div>
+</section>
 <?php } ?>
