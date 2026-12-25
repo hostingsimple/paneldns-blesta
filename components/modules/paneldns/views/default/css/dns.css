@@ -230,7 +230,7 @@
   .dnsm .dnsm-desk { display: none !important; } .dnsm-hero { margin-bottom: 16px; } .dnsm-line ~ .dnsm-add { margin-top: 16px; }
   /* "Add a record" and "More" side by side; the open one takes the full width. */
   .dnsm-add { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 8px; } .dnsm-add > * { grid-column: 1 / -1; }
-  .dnsm-add > details:not([open]) { grid-column: 1; } .dnsm-add > details.dnsm-more:not([open]) { grid-column: 2; }
+  .dnsm-add > details:not([open]) { grid-column: 1; } .dnsm-add > details.dnsm-more:not([open]) { grid-column: 2; } .dnsm-add > details:last-child:not(.dnsm-more):not([open]) { grid-column: 1 / -1; }
   .dnsm .dnsm-add > details.dnsm-more:not([open]) > summary { background: transparent; border: 1px solid var(--d-strong); color: inherit; }
   .dnsm .dnsm-add > details.dnsm-more[open] { padding: 6px 16px 16px; border-color: var(--d-line); background: transparent; }
   .dnsm .dnsm-search-k .btn { flex: none; width: 44px; padding: 0; } .dnsm-search-k .dnsm-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
