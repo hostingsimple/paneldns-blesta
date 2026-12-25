@@ -113,7 +113,7 @@
 
 /* Buttons: the main one keeps the theme's colour. */
 .dnsm .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; margin: 0; padding: 8px 16px; border-radius: 9px; font-size: 1em; font-weight: 600; line-height: 1.35; white-space: normal; text-align: center; text-shadow: none; box-shadow: none; transition: background-color .15s, border-color .15s; }
-.dnsm .btn-sm { min-height: 34px; padding: 5px 11px; border-radius: 8px; font-size: .92em; } .dnsm .btn-sm .dnsm-i { width: 16px; height: 16px; }
+.dnsm .btn-sm { white-space: nowrap; min-height: 34px; padding: 5px 11px; border-radius: 8px; font-size: .92em; } .dnsm .btn-sm .dnsm-i { width: 16px; height: 16px; }
 .dnsm .btn-default { background: transparent; border: 1px solid var(--d-strong); color: inherit !important; }
 .dnsm .btn-default:hover, .dnsm .btn-default:focus { background: var(--d-fill); border-color: currentColor; }
 .dnsm .dnsm-quiet { background: transparent; border: 1px solid transparent; color: inherit !important; }
@@ -158,8 +158,8 @@
 .dnsm-facts li, .dnsm p.dnsm-fact { display: flex; gap: 9px; margin: 0; } .dnsm-fact .dnsm-i { margin-top: .2em; } .dnsm p.dnsm-fact { margin: 0 0 8px; max-width: none; } .dnsm p.dnsm-fact[data-s=warn] { margin: 0 0 20px; } .dnsm section + p.dnsm-fact { margin-top: 20px; } .dnsm-facts .dnsm-i { margin-top: .2em; }
 .dnsm-facts li[data-s=warn], .dnsm-fact[data-s=warn] { color: var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 9px 12px; }
 .dnsm-steps { counter-reset: s; list-style: none; margin: 16px 0 0; padding: 0; }
-.dnsm-steps li { counter-increment: s; display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 8px 0; }
-.dnsm-steps li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--d-accent); color: var(--d-on); font-size: .88em; font-weight: 700; line-height: 26px; text-align: center; }
+.dnsm-steps > li { counter-increment: s; display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 8px 0; }
+.dnsm-steps > li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--d-accent); color: var(--d-on); font-size: .88em; font-weight: 700; line-height: 26px; text-align: center; }
 .dnsm-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 16px 20px; border: 1px dashed var(--d-strong); border-radius: 12px; }
 .dnsm-empty p { margin: 0; flex: 1 1 220px; min-width: 0; }
 
@@ -270,11 +270,14 @@
 .dnsm .dnsm-gap { margin-top: 16px; } .dnsm-word-wrap { min-width: 0; overflow-wrap: anywhere; }
 .dnsm .dnsm-check > label { margin: 0; font-weight: 400; }
 .dnsm-copies { columns: 2 180px; margin: 0; padding: 0 0 0 18px; max-height: 220px; overflow-y: auto; overflow-wrap: anywhere; }
-.dnsm .alert details { margin: 8px 0 0; } .dnsm-ns { max-width: 70ch; } .dnsm-steps li > div { min-width: 0; flex: 1 1 0; }
+.dnsm .alert details { margin: 8px 0 0; } .dnsm-ns { max-width: 70ch; } .dnsm-steps > li > div { min-width: 0; flex: 1 1 0; }
 .dnsm-count { white-space: nowrap; }
+.dnsm-list .dnsm-title { gap: 4px 10px; }
 .dnsm-count { font-weight: 400; opacity: .84; }
 .dnsm .dnsm-hero .dnsm-note { font-size: .9em; opacity: .84; }
-.dnsm-hero .dnsm-actions form { display: flex; }
+.dnsm-actions form, .dnsm-nav form { display: flex; }
+.dnsm-nav .dnsm-last .btn .dnsm-i { color: inherit; }
+.dnsm .dnsm-ns + form, .dnsm-panel form + details, .dnsm-panel form + form { margin-top: 16px; }
 .dnsm-nav + .dnsm-panel, .dnsm-nav + .dnsm-section { margin-top: 0; }
 .dnsm-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 16px 24px; margin: 0; }
 .dnsm-kv > div { min-width: 0; } .dnsm-kv dt { margin: 0; font-size: .9em; font-weight: 400; opacity: .84; } .dnsm-kv dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
@@ -287,8 +290,10 @@
 .dnsm-staff .alert { margin-bottom: 14px; }
 .dnsm-staff .dnsm-section { margin-top: 26px; }
 .dnsm-staff .table > tbody > tr > td { padding: 9px 14px; } .dnsm-staff .table > thead > tr > th { padding: 8px 14px; }
+/* Services as short numbers in a row. */
+.dnsm-services { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 16px; padding: 0; list-style: none; max-height: 220px; overflow-y: auto; }
 /* The list of servers sits edge to edge in Blesta's own box. */
-.dnsm-edge .table { border-width: 0; border-radius: 0; }
+.dnsm-edge .table { border-width: 0; border-radius: 0; } .dnsm-edge .alert { margin: 14px 16px; }
 
 @media (min-width: 768px) {
   .dnsm-add { grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px 10px; } .dnsm-add > details.dnsm-more:not([open]) { grid-column: 3; grid-row: 1; }
@@ -298,11 +303,12 @@
 @media (max-width: 767px) {
   .dnsm-types a { min-height: 40px; }
   .dnsm-find { gap: 8px; } .dnsm-find label, .dnsm-find .dnsm-word { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); }
-  .dnsm-find > .dnsm-pick-type { flex: 0 0 104px; } .dnsm .dnsm-find .btn { flex: none; width: 44px; padding: 0; }
+  .dnsm-find > .dnsm-pick-type { flex: 0 0 122px; } .dnsm .dnsm-find .btn { flex: none; width: 44px; padding: 0; }
   .dnsm-hero-z { margin-bottom: 14px; } .dnsm-hero-z > .dnsm-hero-top { padding: 12px 14px; gap: 10px; } .dnsm-hero-z .dnsm-tile { display: none; }
   .dnsm-hero-z > .dnsm-actions { padding: 0 14px 12px; border: 0; } .dnsm-hero-z > .dnsm-tabs { padding: 4px 8px; }
   .dnsm-hero .dnsm-actions form { flex: 1 1 auto; } .dnsm-hero .dnsm-actions form .btn { width: 100%; }
-  .dnsm-nav { margin-bottom: 8px; }
+  .dnsm-nav { margin-bottom: 8px; } .dnsm-nav .dnsm-last { flex: 1 1 100%; margin: 4px 0 8px 10px; } .dnsm-nav .dnsm-last .btn { width: 100%; }
+  .dnsm input[type=checkbox], .dnsm input[type=radio] { width: 24px; height: 24px; margin: 0; }
   .dnsm-section { margin-top: 26px; }
   .dnsm-staff .btn, .dnsm-staff .btn-sm { min-height: 44px; }
   .dnsm-staff .table > tbody > tr > td { padding: 4px 0; }

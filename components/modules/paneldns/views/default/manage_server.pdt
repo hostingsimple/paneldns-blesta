@@ -14,15 +14,17 @@
  *   $error          (string)   or null
  *   $setup_max      (int)      how many one run sets up
  */
+include __DIR__ . '/helpers.pdt';
+
 $manageUrl   = $this->base_uri . 'settings/company/modules/manage/' . (int) ($module->id ?? 0) . '/';
 $serviceLink = function (int $clientId, int $serviceId): void { ?>
 <a href="<?php echo $this->Html->safe($this->base_uri . 'clients/servicetab/' . $clientId . '/' . $serviceId . '/tabAdminActions/'); ?>">#<?php echo $serviceId; ?></a>
 <?php };
-$headings    = function (array $columns): void { ?>
-<thead>
-    <tr>
+$headings    = static function (array $columns) use ($say): void { ?>
+<thead role="rowgroup">
+    <tr role="row">
         <?php foreach ($columns as $column) { ?>
-        <th scope="col"><?php echo $this->Html->safe($this->_('paneldns.' . $column, true)); ?></th>
+        <th role="columnheader" scope="col"><?php echo $say($column); ?></th>
         <?php } ?>
     </tr>
 </thead>
@@ -31,94 +33,97 @@ $headings    = function (array $columns): void { ?>
 $this->Widget->clear();
 $this->Widget->setLinkButtons([['name' => $this->_('paneldns.row.back', true), 'attributes' => ['href' => $manageUrl]]]);
 $this->Widget->create($this->_('paneldns.manage.server_title', true, $this->Html->safe($row->meta->name ?? '')), ['id' => 'manage_paneldns_server']);
+echo Paneldns::lookStart('dnsm-staff');
 
 foreach ($notices as $notice) { ?>
 <div class="alert alert-warning" role="alert"><?php echo $this->Html->safe($notice); ?></div>
 <?php }
 if ($notices === []) { ?>
-<div class="alert alert-success" role="status"><?php echo $this->Html->safe($this->_('paneldns.manage.server_ok', true)); ?></div>
-<?php }
-if ($error !== null) { ?>
-<div class="alert alert-danger" role="alert"><?php echo $this->Html->safe($error); ?></div>
-<?php }
-?>
+<div class="alert alert-success" role="status"><?php echo $say('manage.server_ok'); ?></div>
+<?php } ?>
 
-<h5 class="mt-4"><?php echo $this->Html->safe($this->_('paneldns.manage.setup_heading', true, count($waiting))); ?></h5>
-<?php if ($results !== null) { ?>
-    <?php if ($results['stopped'] !== null) { ?>
-<div class="alert alert-warning" role="alert"><?php echo $this->Html->safe($results['stopped']); ?></div>
-    <?php } ?>
-<div class="table-responsive">
-    <table class="table table-sm">
+<section class="dnsm-section">
+    <h3><?php echo $say('manage.setup_heading', count($waiting)); ?></h3>
+    <?php if ($results !== null) { ?>
+        <?php if ($results['stopped'] !== null) { ?>
+    <div class="alert alert-warning dnsm-gap" role="alert"><?php echo $this->Html->safe($results['stopped']); ?></div>
+        <?php } ?>
+    <table class="table dnsm-rows dnsm-gap" role="table">
         <?php $headings(['manage.col_service', 'admin_actions.field_status', 'manage.col_result']); ?>
-        <tbody>
+        <tbody role="rowgroup">
             <?php foreach ($results['rows'] as $result) { ?>
-            <tr>
-                <td><?php $serviceLink($result['client'], $result['service']); ?></td>
-                <td><span class="badge text-bg-<?php echo ['created' => 'success', 'review' => 'warning', 'error' => 'danger'][$result['result']]; ?>"><?php
-                    echo $this->Html->safe($this->_('paneldns.manage.setup_result_' . $result['result'], true)); ?></span></td>
-                <td class="text-break"><?php echo $this->Html->safe($result['text']); ?></td>
+            <tr role="row">
+                <td role="cell" data-plain><?php $serviceLink($result['client'], $result['service']); ?></td>
+                <td role="cell" data-plain><span class="dnsm-pill" data-s="<?php echo ['created' => 'ok', 'review' => 'warn', 'error' => 'bad'][$result['result']]; ?>"><?php echo $say('manage.setup_result_' . $result['result']); ?></span></td>
+                <td role="cell" data-plain class="dnsm-word-wrap"><?php echo $this->Html->safe($result['text']); ?></td>
             </tr>
             <?php } ?>
         </tbody>
     </table>
-</div>
-<?php }
-if ($waiting === []) { ?>
-<p><?php echo $this->Html->safe($this->_('paneldns.manage.setup_none', true)); ?></p>
-<?php } else { ?>
-<p><?php echo $this->Html->safe($this->_('paneldns.manage.setup_intro', true, $setup_max)); ?></p>
-<ul>
-    <?php foreach (array_slice($waiting, 0, $setup_max) as $service) { ?>
-    <li><?php $serviceLink((int) ($service->client_id ?? 0), (int) $service->id); ?></li>
     <?php } ?>
-</ul>
-<?php
-    $this->Form->create($manageUrl . '?pdns_server=' . (int) $row->id);
-    $this->Form->fieldHidden('pdns_manage_action', 'setup');
-?>
-    <div class="form-check mb-3">
-        <?php
-        $this->Form->fieldCheckbox('setup_confirm', '1', false, ['id' => 'pdns_setup_confirm', 'class' => 'form-check-input', 'required' => 'required']);
-        $this->Form->label($this->_('paneldns.manage.setup_confirm', true), 'pdns_setup_confirm', ['class' => 'form-check-label']);
-        ?>
-    </div>
-    <button type="submit" class="btn btn-primary"><?php echo $this->Html->safe($this->_('paneldns.manage.setup_button', true)); ?></button>
-<?php
-    $this->Form->end();
-} ?>
+    <?php if ($waiting === []) { ?>
+    <p><?php echo $say('manage.setup_none'); ?></p>
+    <?php } else { ?>
+    <p class="dnsm-gap"><?php echo $say('manage.setup_intro', $setup_max); ?></p>
+    <ul class="dnsm-services">
+        <?php foreach (array_slice($waiting, 0, $setup_max) as $service) { ?>
+        <li><?php $serviceLink((int) ($service->client_id ?? 0), (int) $service->id); ?></li>
+        <?php } ?>
+    </ul>
+    <?php
+        $this->Form->create($manageUrl . '?pdns_server=' . (int) $row->id);
+        $this->Form->fieldHidden('pdns_manage_action', 'setup');
+    ?>
+        <div class="dnsm-check">
+            <?php
+            $this->Form->fieldCheckbox('setup_confirm', '1', false, ['id' => 'pdns_setup_confirm', 'required' => 'required']
+                + ($error !== null ? ['aria-invalid' => 'true', 'aria-describedby' => 'pdns_setup_wrong'] : []));
+            $this->Form->label($this->_('paneldns.manage.setup_confirm', true), 'pdns_setup_confirm');
+            ?>
+        </div>
+        <?php if ($error !== null) { ?>
+        <p class="dnsm-wrong" id="pdns_setup_wrong" role="alert"><?php echo $icon('alert'); ?><span><?php echo $this->Html->safe($error); ?></span></p>
+        <?php } ?>
+        <div class="dnsm-actions dnsm-submit"><button type="submit" class="btn btn-primary"><?php echo $say('manage.setup_button'); ?></button></div>
+    <?php
+        $this->Form->end();
+    } ?>
+</section>
 
-<h5 class="mt-4"><?php echo $this->Html->safe($this->_('paneldns.manage.accounts_heading', true)); ?></h5>
-<?php if ($accounts === null) { ?>
-<div class="alert alert-danger" role="alert"><?php echo $this->Html->safe($accounts_error); ?></div>
-<?php } elseif ($accounts === []) { ?>
-<p><?php echo $this->Html->safe($this->_('paneldns.manage.accounts_empty', true)); ?></p>
-<?php } else {
-    if ($truncated) { ?>
-<p><?php echo $this->Html->safe($this->_('paneldns.manage.accounts_first', true, count($accounts))); ?></p>
-    <?php } ?>
-<div class="table-responsive">
-    <table class="table table-sm">
+<section class="dnsm-section">
+    <h3><?php echo $say('manage.accounts_heading'); ?></h3>
+    <?php if ($accounts === null) { ?>
+    <div class="alert alert-danger dnsm-gap" role="alert"><?php echo $this->Html->safe($accounts_error); ?></div>
+    <?php } elseif ($accounts === []) { ?>
+    <p><?php echo $say('manage.accounts_empty'); ?></p>
+    <?php } else {
+        if ($truncated) { ?>
+    <p><?php echo $say('manage.accounts_first', count($accounts)); ?></p>
+        <?php } ?>
+    <table class="table dnsm-rows dnsm-gap" role="table">
         <?php $headings(['admin_actions.field_id', 'admin_actions.field_name', 'admin_actions.field_email', 'admin_actions.field_status', 'package_fields.zone_limit', 'manage.col_services']); ?>
-        <tbody>
+        <tbody role="rowgroup">
             <?php foreach ($accounts as $account) {
-                $id = (int) ($account['id'] ?? 0); ?>
-            <tr>
-                <td><?php echo $id; ?></td>
-                <td class="text-break"><?php echo $this->Html->safe($account['name'] ?? ''); ?></td>
-                <td class="text-break"><?php echo $this->Html->safe($account['email'] ?? ''); ?></td>
-                <td><?php echo $this->Html->safe($account['status'] ?? ''); ?></td>
-                <td><?php echo $this->Html->safe((int) ($account['zone_limit'] ?? 0) ?: $this->_('paneldns.limit_plan', true)); ?></td>
-                <td><?php
+                $id     = (int) ($account['id'] ?? 0);
+                $status = (string) ($account['status'] ?? ''); ?>
+            <tr role="row">
+                <td role="cell" class="dnsm-n" data-label="<?php echo $say('admin_actions.field_id'); ?>"><?php echo $id; ?></td>
+                <td role="cell" data-plain><span class="dnsm-host"><?php echo $this->Html->safe($account['name'] ?? ''); ?></span></td>
+                <td role="cell" data-plain class="dnsm-word-wrap"><?php echo $this->Html->safe($account['email'] ?? ''); ?></td>
+                <td role="cell" data-plain><?php echo in_array($status, ['active', 'suspended'], true) ? $pill($status) : $this->Html->safe($status); ?></td>
+                <td role="cell" class="dnsm-n" data-label="<?php echo $say('package_fields.zone_limit'); ?>"><?php echo (int) ($account['zone_limit'] ?? 0) ?: $say('limit_plan'); ?></td>
+                <td role="cell" data-label="<?php echo $say('manage.col_services'); ?>"><?php
                     foreach ($linked[$id] ?? [] as $service) {
                         $serviceLink((int) ($service->client_id ?? 0), (int) $service->id);
                     }
-                    echo isset($linked[$id]) ? '' : $this->Html->safe($this->_('paneldns.manage.accounts_no_service', true));
+                    echo isset($linked[$id]) ? '' : $say('manage.accounts_no_service');
                 ?></td>
             </tr>
             <?php } ?>
         </tbody>
     </table>
-</div>
-<?php }
-$this->Widget->end(); ?>
+    <?php } ?>
+</section>
+<?php
+echo Paneldns::lookEnd();
+$this->Widget->end();

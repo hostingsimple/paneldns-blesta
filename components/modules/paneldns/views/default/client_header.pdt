@@ -16,13 +16,15 @@
  * PORTAL-FIRST-01: the button that opens the DNS portal is the main one on every page. The
  * pages here come second, as "Quick edit".
  *
- * It also makes the short names the pages use:
- *   $say   a text in the reader's language, escaped     $icon  an icon, always beside a word
- *   $to    the escaped address of a page of this tab    $open  the start of a form that changes something
- *   $fault the message under a field that is wrong      $mark  the attributes that go with it
+ * It also makes the short names the pages use, beside those of helpers.pdt:
+ *   $to    the escaped address of a page of this tab
+ *   $open  the start of a form that changes something
+ *   $fault the message under a field that is wrong
+ *   $mark  the attributes that go with it
+ *   $portal the button that opens the DNS portal, for one zone when it is given its ID
  */
-$say  = fn (string $key, ...$values): string => $this->Html->safe($this->_('paneldns.' . $key, true, ...$values));
-$icon = static fn (string $name): string => '<span class="dnsm-i dnsm-i-' . $name . '" aria-hidden="true"></span>';
+include __DIR__ . '/helpers.pdt';
+
 $to   = fn (array $query = [], string $hash = ''): string
     => $this->Html->safe($tab_url . ($query !== [] ? '?' . http_build_query($query) : '') . $hash);
 $open = function (string $action, array $fields = [], array $attributes = []) use ($tab_url, $csrf): void {
@@ -40,15 +42,13 @@ $mark = static fn (string $field, string $note = ''): array => array_filter([
     'aria-invalid'     => isset($wrong[$field]) ? 'true' : null,
     'aria-describedby' => trim((isset($wrong[$field]) ? 'pdns_wrong_' . $field . ' ' : '') . $note),
 ]);
-$portal = function (?int $zoneId = null, string $class = 'btn-primary') use ($open, $say, $icon): void {
+$portal = function (?int $zoneId = null, string $class = 'btn-primary', string $name = '') use ($open, $say, $icon): void {
     $open('do-open-portal', $zoneId !== null ? ['zone_id' => $zoneId] : [], ['target' => '_blank']); ?>
-    <button type="submit" class="btn <?php echo $class; ?>" title="<?php echo $say('client_usage.portal_note'); ?>"><?php
+    <button type="submit" class="btn <?php echo $class; ?>"<?php echo $name !== '' ? ' aria-label="' . $say('dns.zone_portal_button') . ': ' . $this->Html->safe($name) . '"' : ''; ?> title="<?php echo $say('client_usage.portal_note'); ?>"><?php
         echo $icon('out') . $say($zoneId !== null ? 'dns.zone_portal_button' : 'client_usage.portal_button');
     ?></button>
     <?php $this->Form->end();
 };
-$pill = static fn (string $state): string => '<span class="dnsm-pill" data-s="' . (['active' => 'ok', 'not_live' => 'warn', 'suspended' => 'bad'][$state] ?? 'mute')
-    . '">' . $say('dns.state_' . $state) . '</span>';
 
 $menu = ['overview' => ['home', []], 'zones' => ['edit', ['pdns' => 'zones']], 'zone-import' => ['up', ['pdns' => 'zone-import']]];
 $here = isset($menu[$tab]) ? $tab : 'zones';

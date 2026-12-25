@@ -52,7 +52,7 @@ include __DIR__ . '/client_header.pdt';
             <td role="cell" data-plain><?php echo $pill($item['state']); ?></td>
             <td role="cell" class="dnsm-actions-cell">
                 <div class="dnsm-actions">
-                    <?php $portal($id, 'btn-default btn-sm'); ?>
+                    <?php $portal($id, 'btn-default btn-sm', $name); ?>
                     <a class="btn btn-default btn-sm" href="<?php echo $to(['pdns' => 'records', 'zone_id' => $id]); ?>" aria-label="<?php echo $say('dns.zone_manage_button') . ': ' . $this->Html->safe($name); ?>"><?php echo $icon('list') . $say('dns.zone_manage_button'); ?></a>
                     <a class="btn btn-default btn-sm" href="<?php echo $to(['pdns' => 'zone-export', 'zone_id' => $id]); ?>" aria-label="<?php echo $say('dns.zone_export_button') . ': ' . $this->Html->safe($name); ?>"><?php echo $icon('down') . $say('dns.zone_export_button'); ?></a>
                     <a class="btn btn-sm dnsm-quiet" href="<?php echo $to(['pdns' => 'zone-delete', 'zone_id' => $id]); ?>" aria-label="<?php echo $say('dns.zone_delete_button') . ': ' . $this->Html->safe($name); ?>"><?php echo $icon('trash') . $say('dns.zone_delete_button'); ?></a>

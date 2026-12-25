@@ -35,7 +35,8 @@ return [
         foreach ($sources() as $path => $source) {
             preg_match_all('/(?:->_\(|Language::_\()[^\'")]*\'(paneldns\.[^\']+[^.\'_])\'/', $source, $full);
             preg_match_all('/\$this->t\((?:[^\'";]*\?\s*)?\'([^\']+[^.\'_])\'/', $source, $short);
-            foreach (array_merge($full[1], array_map(static fn ($key) => 'paneldns.' . $key, $short[1])) as $key) {
+            preg_match_all('/\$say\((?:[^\'";]*\?\s*)?\'([^\']+[^.\'_])\'/', $source, $said);
+            foreach (array_merge($full[1], array_map(static fn ($key) => 'paneldns.' . $key, array_merge($short[1], $said[1]))) as $key) {
                 $checked++;
                 ok(isset(Language::$text[$key]), basename($path) . " uses {$key}");
             }

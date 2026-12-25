@@ -1,0 +1,13 @@
+<?php
+/**
+ * helpers.pdt — the short names the module's pages use. Included by them, so there is one place
+ * that escapes:
+ *
+ *   $say   a text in the reader's language, escaped
+ *   $icon  an icon, always beside a word
+ *   $pill  a zone's state as a colour, a dot and a word
+ */
+$say  = fn (string $key, ...$values): string => $this->Html->safe($this->_('paneldns.' . $key, true, ...$values));
+$icon = static fn (string $name): string => '<span class="dnsm-i dnsm-i-' . $name . '" aria-hidden="true"></span>';
+$pill = static fn (string $state): string => '<span class="dnsm-pill" data-s="' . (['active' => 'ok', 'not_live' => 'warn', 'suspended' => 'bad'][$state] ?? 'mute')
+    . '">' . $say('dns.state_' . $state) . '</span>';

@@ -120,7 +120,7 @@ return [
             ['id' => 10, 'name' => 'txt', 'type' => 'TXT', 'content' => 'mx1 is not here'] + RECORD,
         ]);
         $names = static function (array $query) use ($module): array {
-            preg_match_all('/<tr>\s*<td class="text-break">([^<]*)</', page($module, ['pdns' => 'records', 'zone_id' => 70] + $query), $found);
+            preg_match_all('/dnsm-c2"><span class="dnsm-host">([^<]*)</', page($module, ['pdns' => 'records', 'zone_id' => 70] + $query), $found);
             return $found[1];
         };
         same(['www', 'mail', 'txt'], $names([]), 'all');

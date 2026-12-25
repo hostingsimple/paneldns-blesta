@@ -26,7 +26,7 @@ $share     = $limit > 0 ? min(100, (int) round($used * 100 / $limit)) : 0;
         <span class="dnsm-tile" aria-hidden="true"><?php echo $icon('globe'); ?></span>
         <div class="dnsm-hero-text">
             <div class="dnsm-title"><h2><?php echo $say('client_usage.title'); ?></h2><?php echo $data !== null ? $pill($suspended ? 'suspended' : 'active') : ''; ?></div>
-            <p><?php echo $say('client_usage.intro'); ?></p>
+            <?php if (!$suspended) { ?><p><?php echo $say('client_usage.intro'); ?></p><?php } ?>
         </div>
         <div class="dnsm-actions">
             <?php // The portal does not let a suspended account in. ?>
@@ -45,10 +45,9 @@ $share     = $limit > 0 ? min(100, (int) round($used * 100 / $limit)) : 0;
         <?php foreach ($attention as $item) { ?>
         <li>
             <div class="dnsm-grow">
-                <a class="dnsm-host" href="<?php echo $to(['pdns' => 'records', 'zone_id' => (int) $item['id']]); ?>"><?php echo $this->Html->safe($item['name']); ?></a>
+                <div class="dnsm-title"><a class="dnsm-host" href="<?php echo $to(['pdns' => 'records', 'zone_id' => (int) $item['id']]); ?>"><?php echo $this->Html->safe($item['name']); ?></a><?php echo $pill($item['state']); ?></div>
                 <p class="dnsm-help"><?php echo $say('dns.state_note_' . $item['state']); ?></p>
             </div>
-            <?php echo $pill($item['state']); ?>
         </li>
         <?php } ?>
     </ul>

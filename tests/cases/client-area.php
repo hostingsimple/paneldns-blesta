@@ -154,7 +154,7 @@ return [
         $second = ['id' => 71, 'name' => 'second.example'] + ZONE;
         answers(['GET /api/v1/zones' => data([ZONE, $second], ['meta' => ['page' => 1, 'per_page' => 50, 'total' => 2]])]);
         preg_match_all('/<form\b[^>]*>.*?<\/form>/s', page($module, ['pdns' => 'zones']), $found);
-        $forms = array_values(array_filter($found[0], static fn (string $form) => str_contains($form, 'do-open-portal')));
+        $forms = array_values(array_filter($found[0], static fn (string $form) => str_contains($form, 'do-open-portal') && str_contains($form, 'name="zone_id"')));
         same(2, count($forms), 'portal buttons');
         foreach (['70', '71'] as $i => $id) {
             has('name="zone_id" value="' . $id . '"', $forms[$i]);
@@ -298,7 +298,7 @@ return [
     'turning DNSSEC off asks about the DS records first' => function () {
         $module = clientModule();
         answers(['GET /api/v1/zones/70/dnssec' => data(['enabled' => true, 'ds_records' => ['1 13 2 AB']])]);
-        $page = page($module, ['pdns' => 'records', 'zone_id' => 70]);
+        $page = page($module, ['pdns' => 'nameservers', 'zone_id' => 70]);
         has('1 13 2 AB', $page);
         has('Have you removed the DS records', $page);
     },
@@ -306,8 +306,8 @@ return [
     'an over-long zone file is refused here, by characters' => function () {
         $module = clientModule();
         answers(['POST /api/v1/zones/70/import' => data([])]);
-        has('up to 51,200 characters', submit($module, 'do-zone-import', ['zone_id' => '70', 'bind_text' => str_repeat('é', 51201)]));
-        has('Zone file imported.', submit($module, 'do-zone-import', ['zone_id' => '70', 'bind_text' => str_repeat('é', 51200)]));
+        has('up to 51,200 characters', submit($module, 'do-zone-import', ['zone_id' => '70', 'import_confirm' => '1', 'bind_text' => str_repeat('é', 51201)]));
+        has('Zone file imported.', submit($module, 'do-zone-import', ['zone_id' => '70', 'import_confirm' => '1', 'bind_text' => str_repeat('é', 51200)]));
         same(1, count(TestApi::bodies('POST /api/v1/zones/70/import')), 'imports');
     },
 
@@ -319,7 +319,7 @@ return [
             hasNot('<script', $page);
             hasNot("'); evil(", html_entity_decode($page, ENT_QUOTES) === $page ? '' : implode('', attributes($page, 'onsubmit')), 'a confirm() text');
         }
-        $admin = $module->tabAdminActions(package(), service(20, ['sub_client_id' => '44', 'drift_not_found' => $evil]), [], []);
+        $admin = bare($module->tabAdminActions(package(), service(20, ['sub_client_id' => '44', 'drift_not_found' => $evil]), [], []));
         hasNot('<script', $admin);
     },
 

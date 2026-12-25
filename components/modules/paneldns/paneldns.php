@@ -1347,11 +1347,24 @@ class Paneldns extends Module
      */
     private function dressed(string $html, string $class = ''): string
     {
-        $file = static fn (string $path): string
-            => trim((string) preg_replace('~/\*.*?\*/\s*~s', '', (string) file_get_contents(__DIR__ . '/views/default/' . $path)));
+        return self::lookStart($class) . $html . self::lookEnd();
+    }
 
-        return '<div class="dnsm' . ($class !== '' ? ' ' . $class : '') . '"><style>' . $file('css/dns.css') . '</style>'
-            . $html . '<script>' . $file('js/dns.js') . '</script></div>';
+    /** The two halves of dressed(), for a view that is inside a box of Blesta's own. */
+    public static function lookStart(string $class = ''): string
+    {
+        return '<div class="' . trim('dnsm ' . $class) . '"><style>' . self::lookFile('css/dns.css') . '</style>';
+    }
+
+    public static function lookEnd(): string
+    {
+        return '<script>' . self::lookFile('js/dns.js') . '</script></div>';
+    }
+
+    /** One of the module's own files, without its comments. */
+    private static function lookFile(string $path): string
+    {
+        return trim((string) preg_replace('~/\*.*?\*/\s*~s', '', (string) file_get_contents(__DIR__ . '/views/default/' . $path)));
     }
 
     // -------------------------------------------------------------------------
@@ -2534,9 +2547,9 @@ class Paneldns extends Module
 
     public function getAdminTabs($package): array
     {
-        return [
-            'tabAdminActions' => ['name' => $this->t('tab_admin_actions'), 'icon' => 'bi bi-globe'],
-        ];
+        // ADMIN-TAB-01 (3.4.0): the staff area prints this value as the tab's name, so it is text.
+        // An array, as the client area takes, read "Array".
+        return ['tabAdminActions' => $this->t('tab_admin_actions')];
     }
 
     /**
@@ -2617,7 +2630,7 @@ class Paneldns extends Module
         foreach ($vars as $key => $value) {
             $view->set($key, $value);
         }
-        return $view->fetch();
+        return $this->dressed($view->fetch(), 'dnsm-staff');
     }
 
     /** https://github.com/blesta/module-pterodactyl (tab_actions.pdt) */
@@ -2666,7 +2679,7 @@ class Paneldns extends Module
         foreach ($vars as $key => $value) {
             $view->set($key, $value);
         }
-        return $view->fetch();
+        return $this->dressed($view->fetch(), 'dnsm-staff');
     }
 
     /** Null when the note was saved, else why not. */
