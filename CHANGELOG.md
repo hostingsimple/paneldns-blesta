@@ -4,6 +4,19 @@ All notable changes are documented here. Follows [Keep a Changelog](https://keep
 
 ---
 
+## [3.4.1] — 2026-12-25
+
+A change of words. No settings, no saved data and no view files with new code.
+
+### Changed
+
+- **The button is now called "Open DNS control panel" (BUTTON-NAME-01)**, and **Open in DNS control
+  panel** next to a zone. They were "Open DNS Portal" and "Open in DNS Portal". PanelDNS's WHMCS and
+  HostBill modules use the same words. The sentences about it changed too, in all languages. If your
+  own help pages name the button, change them.
+
+---
+
 ## [3.4.0] — 2026-12-25
 
 A new look for the customer's DNS pages and the staff pages, and **the main button for customers now

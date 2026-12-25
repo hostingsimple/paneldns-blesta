@@ -17,11 +17,11 @@ $account = static fn (string $status, int $used = 1): array => ['GET /api/v1/sub
 $records = static fn (TestModule $module, array $query = []): string => page($module, ['pdns' => 'records', 'zone_id' => 70] + $query);
 
 return [
-    // ── The DNS portal first, Quick edit second ─────────────────────────────
+    // ── The DNS control panel first, Quick edit second ─────────────────────────────
 
-    'the overview offers the DNS portal first and Quick edit second' => function () use ($buttons) {
+    'the overview offers the DNS control panel first and Quick edit second' => function () use ($buttons) {
         $found = $buttons(page(clientModule()));
-        same([['btn-primary', 'Open DNS Portal'], ['btn-default', 'Quick edit']], array_slice($found, 0, 2), 'buttons');
+        same([['btn-primary', 'Open DNS control panel'], ['btn-default', 'Quick edit']], array_slice($found, 0, 2), 'buttons');
         same(1, count(array_filter($found, static fn (array $one): bool => $one[0] === 'btn-primary')), 'main buttons');
     },
 
@@ -29,7 +29,7 @@ return [
         $module = clientModule();
         foreach ([['zones', null], ['zone-create', null], ['zone-import', null], ['records', 70], ['nameservers', 70], ['zone-delete', 70]] as [$name, $zone]) {
             $page = page($module, ['pdns' => $name] + ($zone !== null ? ['zone_id' => $zone] : []));
-            same(['btn-primary', $zone !== null ? 'Open in DNS Portal' : 'Open DNS Portal'], $buttons($page)[0], $name);
+            same(['btn-primary', $zone !== null ? 'Open in DNS control panel' : 'Open DNS control panel'], $buttons($page)[0], $name);
             preg_match('/<form\b[^>]*>.*?<\/form>/s', $page, $form);
             has('do-open-portal', $form[0], $name);
             has('method="post"', $form[0], $name);

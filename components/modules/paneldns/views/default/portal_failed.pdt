@@ -1,6 +1,6 @@
 <?php
 /**
- * portal_failed.pdt — client area, DNS tab: the DNS portal could not be opened. The message
+ * portal_failed.pdt — client area, DNS tab: the DNS control panel could not be opened. The message
  * above says why; here is the way on.
  *
  *   $wanted (array) the zone the portal was opened for, or null

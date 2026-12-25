@@ -28,7 +28,7 @@ zone and record manager in Blesta's client area.
 | Second service | A DNS account email on the order and service forms, because PanelDNS allows each address once per reseller |
 | Welcome email | Blesta's own package welcome email, with tags for the nameservers and account email |
 | Consent | The terms version is recorded when the sub-client is created |
-| DNS portal first | The main button of the customer's pages signs them in to your DNS portal. On a zone's page it opens that zone. **Set up [your own portal address](#your-own-portal-address) first** |
+| DNS control panel first | The main button of the customer's pages signs them in to your DNS control panel. On a zone's page it opens that zone. **Set up [your own portal address](#your-own-portal-address) first** |
 | Quick edit | The same customer can make a small change without leaving Blesta: zones (create, delete, import, export), records (14 types, with a form and an explanation for each, and a search), DNSSEC with a check at the registry, expiry dates and nameservers |
 | Extra pages, off by default | URL redirects, DMARC reports and query totals, turned on per package |
 | Zones for new domains | An optional plugin adds a zone when a customer registers a domain (see [PanelDNS Domains plugin](#paneldns-domains-plugin)) |
@@ -57,7 +57,7 @@ zone and record manager in Blesta's client area.
    DNS server; enter the ID on the package there.
 
 4. **Set up your own portal address in PanelDNS, before customers use the module.** The main button
-   of their pages opens your DNS portal, and their browser then shows its address. See
+   of their pages opens your DNS control panel, and their browser then shows its address. See
    [Your own portal address](#your-own-portal-address).
 
 5. **Add a server** in Blesta Admin:  
@@ -107,14 +107,14 @@ zone and record manager in Blesta's client area.
 
 ### Your own portal address
 
-**Most customers will see this address**, because **Open DNS Portal** is the main button of their DNS
-pages. With your own address, for example `https://dns.yourbrand.com`, they see only your brand.
+**Most customers will see this address**, because **Open DNS control panel** is the main button of their
+DNS pages. With your own address, for example `https://dns.yourbrand.com`, they see only your brand.
 
 1. In PanelDNS, go to **Settings → Branding**, enter the address in **Portal domain** and add the two
    DNS records it shows ([White-labelling](https://devdocs.paneldns.com/portal/white-labelling)).
    Your PanelDNS plan must include custom portal domains.
 2. Wait until PanelDNS shows it as **Active**. Before that the address does not work.
-3. In Blesta, log in as a customer, open a DNS service and click **Open DNS Portal**. Are you signed
+3. In Blesta, log in as a customer, open a DNS service and click **Open DNS control panel**. Are you signed
    in, and does the browser show your address?
 
 A recent PanelDNS puts your active portal address in the sign-in link by itself. If step 3 still shows
@@ -289,7 +289,7 @@ All under `/api/v1`, with the server's token:
 | GET, POST | `/sub-clients` | Daily status check; new service |
 | GET, PATCH, DELETE | `/sub-clients/{id}` | Linking; suspend, unsuspend, change package, restore; cancel |
 | GET | `/sub-clients/{id}/summary` | Usage and limits |
-| POST | `/sub-clients/{id}/sso-token` | The customer's **Open DNS Portal** button, and **Open in DNS Portal** on each zone's page and next to it in the list (PanelDNS 3.245.0 or later opens that zone, an older one the zone list) |
+| POST | `/sub-clients/{id}/sso-token` | The customer's **Open DNS control panel** button, and **Open in DNS control panel** on each zone's page and next to it in the list (PanelDNS 3.245.0 or later opens that zone, an older one the zone list) |
 | GET, POST | `/zones` | Zone lists; new zone |
 | GET, DELETE | `/zones/{id}` | Ownership check; delete |
 | GET | `/zones/{id}/expiry` | Expiry dates (newer PanelDNS) |
@@ -327,7 +327,7 @@ components/modules/paneldns/
     ├── tab_client_usage.pdt      Customer: overview
     ├── zones.pdt, records.pdt, nameservers.pdt, zone_create.pdt, zone_import.pdt
     ├── delete.pdt                Customer: asks before a zone, record or redirect is deleted
-    ├── portal_failed.pdt         Customer: the way on when the DNS portal does not open
+    ├── portal_failed.pdt         Customer: the way on when the DNS control panel does not open
     ├── redirects.pdt, dmarc.pdt, queries.pdt
     ├── client_header.pdt, client_nameservers.pdt   Parts of the customer pages
     ├── helpers.pdt               Short names the pages share
@@ -371,7 +371,7 @@ They run on every pull request and before every release.
 - **Redirects and reports:** asked for by zone, and an answer that is not about that zone is not
   shown. A redirect is refused when another of your zones holds its name more exactly.
 - **Comments on records** are shown to staff only. PanelDNS shows them to a customer who signs in to
-  the DNS portal, so do not write anything private in them.
+  the DNS control panel, so do not write anything private in them.
 - **Query totals** are numbers by answer and by record type. The module never asks for the log itself.
 - **Kept answers:** the overview, expiry dates, reports and totals stay in the customer's session for
   up to five minutes, by server and account. So a change made in PanelDNS can take that long to show.
@@ -403,7 +403,7 @@ decides which PanelDNS account a service belongs to:
   sends that zone's ID, after checking with PanelDNS that the zone belongs to the stored
   sub-client. If PanelDNS refuses SSO
   because the target is a platform administrator (403 `sso_refused_platform_admin`), the
-  client area says the DNS portal is not available for this account.
+  client area says the DNS control panel is not available for this account.
 
 **Upgrade PanelDNS to 3.104.1 or later.** This module uses only the reseller
 `/api/v1/sub-clients` API. That API rejects a duplicate email within your organisation

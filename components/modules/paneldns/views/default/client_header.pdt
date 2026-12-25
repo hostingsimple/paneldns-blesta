@@ -13,7 +13,7 @@
  *   $wrong          (array)  field name => what is wrong with it
  *   $csrf           (string)
  *
- * PORTAL-FIRST-01: the button that opens the DNS portal is the main one on every page. The
+ * PORTAL-FIRST-01: the button that opens the DNS control panel is the main one on every page. The
  * pages here come second, as "Quick edit".
  *
  * It also makes the short names the pages use, beside those of helpers.pdt:
@@ -21,7 +21,7 @@
  *   $open  the start of a form that changes something
  *   $fault the message under a field that is wrong
  *   $mark  the attributes that go with it
- *   $portal the button that opens the DNS portal, for one zone when it is given its ID
+ *   $portal the button that opens the DNS control panel, for one zone when it is given its ID
  */
 include __DIR__ . '/helpers.pdt';
 
