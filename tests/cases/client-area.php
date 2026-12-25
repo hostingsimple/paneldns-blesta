@@ -146,7 +146,7 @@ return [
             same($url, $redirect->getMessage(), 'address');
         }
         answers(['POST /api/v1/sub-clients/44/sso-token' => refused(500, 'Oops')]);
-        has('The DNS portal could not be opened', submit($module, 'do-open-portal', []));
+        has('The DNS control panel could not be opened', submit($module, 'do-open-portal', []));
     },
 
     'the button next to a zone opens that zone in the portal' => function () {
@@ -161,7 +161,7 @@ return [
             has('method="post"', $forms[$i]);
             has('name="_csrf_token"', $forms[$i]);
             has('name="csrf" value="' . $_SESSION['paneldns_csrf_20'] . '"', $forms[$i]);
-            has('Open in DNS Portal', $forms[$i]);
+            has('Open in DNS control panel', $forms[$i]);
         }
 
         $sso  = 'POST /api/v1/sub-clients/44/sso-token';
